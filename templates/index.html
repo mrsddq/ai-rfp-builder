@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#112339">
+  <title>AI RFP Builder</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Workspace">
+      <a class="brand" href="/" aria-label="AI RFP Builder home"><span class="brand-mark" aria-hidden="true">R</span><span>AI RFP <strong>Builder</strong><small data-i18n="brandSub">Procurement workspace</small></span></a>
+      <div class="sidebar-heading"><span data-i18n="workspace">WORKSPACE</span><span class="sidebar-rule"></span></div>
+      <button class="new-project" id="new-project" type="button"><span aria-hidden="true">＋</span><span data-i18n="newProject">New RFP project</span></button>
+      <p class="sidebar-caption" data-i18n="projects">YOUR PROJECTS</p>
+      <nav id="project-list" class="project-list" aria-label="Projects"></nav>
+      <div class="sidebar-foot"><span class="foot-dot" aria-hidden="true"></span><span data-i18n="localWorkspace">Private workspace</span></div>
+    </aside>
+
+    <div class="work-area">
+      <header class="topbar">
+        <div class="topbar-path"><span data-i18n="workspace">WORKSPACE</span><span aria-hidden="true">/</span><strong id="topbar-project" data-i18n="overview">Overview</strong></div>
+        <div class="topbar-actions"><span id="save-state" class="save-state" role="status" aria-live="polite"></span><div class="language-switch" role="group" aria-label="Interface language"><button type="button" data-language="en" aria-pressed="true">EN</button><button type="button" data-language="hi" aria-pressed="false">हिन्दी</button></div></div>
+      </header>
+
+      <main class="main-content">
+        <section id="empty-state" class="empty-state">
+          <div class="eyebrow"><span class="eyebrow-line"></span><span data-i18n="welcomeEyebrow">A CLEARER WAY TO PROCURE</span></div>
+          <h1 data-i18n="welcomeTitle">Build an RFP you can stand behind.</h1>
+          <p data-i18n="welcomeBody">Turn requirements and source documents into an editable, reviewed procurement draft. Every decision stays yours.</p>
+          <button class="button button-primary" id="empty-new" type="button"><span data-i18n="createFirst">Create an RFP</span><span aria-hidden="true">↗</span></button>
+          <div class="welcome-steps" aria-label="Workflow"><span data-i18n="welcomeStep1">01 · Define</span><span data-i18n="welcomeStep2">02 · Verify</span><span data-i18n="welcomeStep3">03 · Review & export</span></div>
+        </section>
+
+        <section id="editor" hidden>
+          <div class="editor-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span><span data-i18n="projectEyebrow">RFP PROJECT</span></div><h1 id="project-title"></h1><p id="project-subtitle"></p></div><span id="project-status" class="status-badge"></span></div>
+          <div class="flow-layout">
+            <nav class="step-nav" id="step-nav" aria-label="RFP steps"></nav>
+            <div class="work-card">
+              <div class="step-heading"><div><p id="step-count" class="step-count"></p><h2 id="step-title"></h2><p id="step-description"></p></div><div id="progress-ring" class="progress-ring" aria-label="Progress"></div></div>
+              <div id="notice" class="notice" role="alert" hidden></div>
+              <form id="wizard-form" novalidate>
+                <section class="step-panel" data-step="0">
+                  <div class="section-intro"><h3 data-i18n="essentials">Project essentials</h3><p data-i18n="essentialsHelp">Tell reviewers what this purchase is for and who owns it.</p></div>
+                  <div class="form-grid">
+                    <label><span data-i18n="organization">Organization</span><input name="organization" type="text" autocomplete="organization" data-i18n-placeholder="organizationPlaceholder" placeholder="e.g. City Education Department"></label>
+                    <label><span data-i18n="projectTitle">RFP title</span><input name="title" type="text" data-i18n-placeholder="titlePlaceholder" placeholder="e.g. Furniture and computers for 20 schools"></label>
+                    <label><span data-i18n="contact">Contact / owner</span><input name="contact" type="text" autocomplete="name" data-i18n-placeholder="contactPlaceholder" placeholder="Name or procurement office"></label>
+                    <label><span data-i18n="deliveryLocation">Delivery location</span><input name="location" type="text" data-i18n-placeholder="locationPlaceholder" placeholder="City, state or delivery sites"></label>
+                    <label><span data-i18n="deadline">Response deadline</span><input name="deadline" type="date"></label>
+                    <label><span data-i18n="outputLanguage">Document language</span><select name="output_language"><option value="en">English</option><option value="hi">हिन्दी</option></select></label>
+                    <label><span data-i18n="currency">Currency</span><select name="currency"><option value="INR">INR · ₹</option><option value="USD">USD · $</option></select></label>
+                    <label><span data-i18n="budget">Indicative budget (optional)</span><input name="budget" type="number" min="0" step="0.01" inputmode="decimal" data-i18n-placeholder="budgetPlaceholder" placeholder="Amount"></label>
+                    <label class="wide"><span data-i18n="notes">Context and objectives</span><textarea name="notes" rows="4" data-i18n-placeholder="notesPlaceholder" placeholder="What needs to be achieved? Mention delivery, installation, support, or constraints."></textarea></label>
+                  </div>
+                </section>
+
+                <section class="step-panel" data-step="1" hidden>
+                  <div class="section-intro"><h3 data-i18n="boq">Bill of quantities</h3><p data-i18n="boqHelp">Add each item separately. Specific, neutral requirements make proposals easier to compare.</p></div>
+                  <div id="items-list" class="items-list"></div>
+                  <button id="add-item" class="button button-outline" type="button"><span aria-hidden="true">＋</span><span data-i18n="addItem">Add item</span></button>
+                </section>
+
+                <section class="step-panel" data-step="2" hidden>
+                  <div class="section-intro"><h3 data-i18n="sourceDocuments">Source documents</h3><p data-i18n="uploadHelp">Upload previous proposals, specifications, or scans. Extraction may miss details, so you will verify the text next.</p></div>
+                  <div class="upload-box"><div class="upload-icon" aria-hidden="true">↥</div><label for="document-files" data-i18n="chooseDocuments">Choose PDF, DOCX or image files</label><input id="document-files" type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.tif,.tiff" multiple><p data-i18n="uploadPrivacy">Original files stay attached to this project.</p><button id="upload-btn" class="button button-primary" type="button" data-i18n="uploadSelected">Upload selected files</button></div>
+                  <div id="documents-list" class="documents-list"></div>
+                </section>
+
+                <section class="step-panel" data-step="3" hidden>
+                  <div class="section-intro"><h3 data-i18n="verifyExtraction">Verify extracted text</h3><p data-i18n="verifyHelp">Correct names, quantities, and terms before drafting. Only reviewed text below is sent into the draft.</p></div>
+                  <div id="source-links" class="source-links"></div>
+                  <label class="full-label"><span data-i18n="reviewedText">Reviewed source text</span><textarea name="reviewed_extraction" rows="16" data-i18n-placeholder="extractionPlaceholder" placeholder="Upload a document or add approved source details here."></textarea></label>
+                  <p class="field-hint" data-i18n="reviewWarning">Scanned pages and tables need particular attention. Keep original wording where accuracy matters.</p>
+                  <label class="verify-ack"><input name="sources_verified" type="checkbox"><span data-i18n="verifyAcknowledgement">I checked this source text and approve its use in the draft.</span></label>
+                </section>
+
+                <section class="step-panel" data-step="4" hidden>
+                  <div class="section-intro"><h3 data-i18n="createDraft">Create a draft</h3><p data-i18n="draftHelp">Build the first version from your inputs and reviewed source text. The result is a draft until approved.</p></div>
+                  <div class="draft-action"><div class="draft-action-mark" aria-hidden="true">✦</div><div><strong data-i18n="readyTitle">Ready to assemble your RFP?</strong><p data-i18n="readyBody">You can return to earlier steps whenever you need to.</p></div><button id="generate-btn" class="button button-primary" type="button" data-i18n="generate">Generate draft</button></div>
+                  <div id="draft-preview-wrap" class="draft-preview" hidden><div class="preview-heading"><h4 data-i18n="draftPreview">Draft preview</h4><span id="generation-mode" class="mode-badge"></span></div><pre id="draft-preview"></pre></div>
+                </section>
+
+                <section class="step-panel" data-step="5" hidden>
+                  <div class="section-intro"><h3 data-i18n="editReview">Edit and review</h3><p data-i18n="reviewHelp">Read every section, resolve missing details, and edit directly. Your changes are saved as the draft.</p></div>
+                  <div id="review-warnings" class="review-warnings" hidden><h4 data-i18n="reviewChecks">Check before approval</h4><ul id="warning-list"></ul></div>
+                  <label class="full-label"><span data-i18n="editableDraft">Editable RFP draft</span><textarea name="draft" rows="22" data-i18n-placeholder="draftPlaceholder" placeholder="Generate a draft in step 5, or write your own here."></textarea></label>
+                </section>
+
+                <section class="step-panel" data-step="6" hidden>
+                  <div class="section-intro"><h3 data-i18n="approveExport">Approve and export</h3><p data-i18n="approvalHelp">Approval confirms you have reviewed the final wording. Export becomes available after approval.</p></div>
+                  <div class="final-card"><div class="final-card-icon" aria-hidden="true">✓</div><div><h4 id="approval-title"></h4><p id="approval-description"></p></div><button id="approve-btn" class="button button-primary" type="button" data-i18n="approve">Approve RFP</button></div>
+                  <div id="export-actions" class="export-actions" hidden><a id="download-docx" class="button button-outline" href="#" download data-i18n="downloadDocx">Download DOCX</a><a id="print-pdf" class="button button-outline" href="#" target="_blank" rel="noopener" data-i18n="savePdf">Open to save as PDF</a></div>
+                  <p class="field-hint" data-i18n="exportHint">Your browser’s Print dialog can save the approved document as PDF.</p>
+                </section>
+              </form>
+              <footer class="wizard-footer"><button id="back-btn" class="button button-quiet" type="button"><span aria-hidden="true">←</span><span data-i18n="back">Back</span></button><span id="footer-note" class="footer-note" data-i18n="autosaveNote">Changes save automatically</span><button id="next-btn" class="button button-primary" type="button"><span data-i18n="continue">Continue</span><span aria-hidden="true">→</span></button></footer>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
