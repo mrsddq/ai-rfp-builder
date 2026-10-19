@@ -120,6 +120,40 @@ class RfpWorkflowTest(unittest.TestCase):
         self.assertEqual(changed.json["data"]["draft"], "")
         self.assertEqual(self.client.get(f"/api/projects/{project_id}/export.docx").status_code, 409)
 
+    def test_removing_an_item_requires_a_fresh_draft_before_approval(self):
+        data = {
+            "organization": "City Education Department",
+            "title": "School furniture",
+            "contact": "Procurement office",
+            "location": "Delhi",
+            "deadline": "2026-12-01",
+            "items": [
+                {"name": "Tables", "quantity": 10, "unit": "each", "specification": "Wood"},
+                {"name": "Chairs", "quantity": 20, "unit": "each", "specification": "Steel"},
+            ],
+        }
+        created = self.client.post("/api/projects", json={"data": data})
+        self.assertEqual(created.status_code, 201, created.json)
+        project_id = created.json["id"]
+        generated = self.client.post(f"/api/projects/{project_id}/generate")
+        self.assertEqual(generated.status_code, 200, generated.json)
+        reviewed = generated.json["data"]
+        reviewed["draft"] += "\nReviewed by procurement."
+        saved = self.client.put(f"/api/projects/{project_id}", json={"data": reviewed})
+        self.assertEqual(saved.status_code, 200, saved.json)
+        self.assertIn("Reviewed by procurement.", saved.json["data"]["draft"])
+        approved = self.client.post(f"/api/projects/{project_id}/approve")
+        self.assertEqual(approved.status_code, 200, approved.json)
+
+        changed = approved.json["data"]
+        changed["items"].pop()
+        saved = self.client.put(f"/api/projects/{project_id}", json={"data": changed})
+        self.assertEqual(saved.status_code, 200, saved.json)
+        self.assertEqual(saved.json["status"], "draft")
+        self.assertEqual(saved.json["data"]["draft"], "")
+        self.assertEqual(self.client.post(f"/api/projects/{project_id}/approve").status_code, 400)
+        self.assertEqual(self.client.get(f"/api/projects/{project_id}/export.docx").status_code, 409)
+
 
 if __name__ == "__main__":
     unittest.main()

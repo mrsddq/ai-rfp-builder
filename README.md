@@ -56,7 +56,8 @@ If a provider is unavailable, the app labels its output as a template draft. Onl
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The test covers bilingual requirements, missing specifications, approval, and the reviewed DOCX export.
+The tests cover bilingual requirements, missing specifications, stale-draft approval, and the reviewed DOCX export.
+GitHub Actions runs the tests and builds the Docker image on pushes and pull requests.
 
 ## Scope
 

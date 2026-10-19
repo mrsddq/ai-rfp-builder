@@ -233,6 +233,11 @@ def save_project(project_id: str) -> Response:
     previous = json.loads(row["data"])
     if data["reviewed_extraction"] != previous["reviewed_extraction"]:
         data["sources_verified"] = False
+    if any(
+        data[field] != previous[field]
+        for field in DEFAULT_DATA
+        if field not in ("ui_language", "sources_verified", "draft")
+    ):
         data["draft"] = ""
     if data != previous:
         with db():
