@@ -4,6 +4,8 @@ A local-first, English/Hindi buyer-side RFP drafting app. It turns item requirem
 
 ## Workflow
 
+For the proposed eight-stage AI product architecture, recalled tool roles, and Local → Dev1 → Dev → UAT → Production handoff, see [Product workflow / उत्पाद कार्यप्रवाह](docs/WORKFLOW.md). That document separates the intended system from what this local MVP implements.
+
 1. Enter organization and tender details.
 2. Add items, quantities, units, and specifications (BOQ).
 3. Upload DOCX, PDF, PNG, or JPEG reference files.
