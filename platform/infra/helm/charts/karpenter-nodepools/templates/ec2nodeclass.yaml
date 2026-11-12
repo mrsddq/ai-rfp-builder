@@ -1,0 +1,40 @@
+{{- range $name, $nc := .Values.nodeClasses }}
+{{- $rv := $nc.rootVolume | default dict }}
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "karpenter-nodepools.labels" $ | nindent 4 }}
+spec:
+  amiSelectorTerms:
+    - alias: {{ $nc.amiAlias | default "al2023@latest" | quote }}
+  role: {{ $nc.role | quote }}
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: {{ $nc.discoveryTagValue | quote }}
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: {{ $nc.discoveryTagValue | quote }}
+  blockDeviceMappings:
+    - deviceName: {{ $rv.deviceName | default "/dev/xvda" | quote }}
+      ebs:
+        volumeSize: {{ $rv.volumeSize | default "100Gi" | quote }}
+        volumeType: {{ $rv.volumeType | default "gp3" | quote }}
+        iops: {{ $rv.iops | default 3000 }}
+        throughput: {{ $rv.throughput | default 125 }}
+        # Sprig's `default` treats false as empty, so `| default true` on a boolean silently
+        # rewrites an explicit false to true. hasKey is the only correct form here.
+        encrypted: {{ if hasKey $rv "encrypted" }}{{ $rv.encrypted }}{{ else }}true{{ end }}
+        deleteOnTermination: {{ if hasKey $rv "deleteOnTermination" }}{{ $rv.deleteOnTermination }}{{ else }}true{{ end }}
+  metadataOptions:
+    httpEndpoint: enabled
+    httpTokens: required
+    # Same trap for 0 as for false: `| default 1` would rewrite an explicit 0.
+    httpPutResponseHopLimit: {{ if hasKey $nc "httpPutResponseHopLimit" }}{{ $nc.httpPutResponseHopLimit }}{{ else }}1{{ end }}
+  tags:
+    # Sprig's merge gives precedence to the EARLIER argument, so a per-nodeclass tag wins over
+    # the same key in commonTags. That is intended: commonTags is the estate-wide floor.
+    {{- toYaml (merge dict ($nc.tags | default dict) $.Values.commonTags) | nindent 4 }}
+{{- end }}

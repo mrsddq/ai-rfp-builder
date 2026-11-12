@@ -1,0 +1,510 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EKSListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "eks:ListClusters",
+        "eks:ListNodegroups"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "EKSDescribeAndAccessScoped",
+      "Effect": "Allow",
+      "Action": [
+        "eks:DescribeCluster",
+        "eks:DescribeNodegroup",
+        "eks:AccessKubernetesApi"
+      ],
+      "Resource": [
+        "arn:aws:eks:ap-south-1:*:cluster/negd-rfpb-*",
+        "arn:aws:eks:ap-south-2:*:cluster/negd-rfpb-*",
+        "arn:aws:eks:ap-south-1:*:nodegroup/negd-rfpb-*/*/*",
+        "arn:aws:eks:ap-south-2:*:nodegroup/negd-rfpb-*/*/*"
+      ]
+    },
+    {
+      "Sid": "ECRGetToken",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:GetAuthorizationToken"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ECRPullImages",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:DescribeImages",
+        "ecr:ListImages"
+      ],
+      "Resource": [
+        "arn:aws:ecr:ap-south-1:*:repository/negd-rfpb-*",
+        "arn:aws:ecr:ap-south-2:*:repository/negd-rfpb-*"
+      ]
+    },
+    {
+      "Sid": "S3ListAllBuckets",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListAllMyBuckets"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "S3ObjectAccess",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:ListBucket",
+        "s3:GetBucketLocation"
+      ],
+      "Resource": [
+        "arn:aws:s3:::negd-rfpb-*",
+        "arn:aws:s3:::negd-rfpb-*/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RDSConnect",
+      "Effect": "Allow",
+      "Action": [
+        "rds-db:connect"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/entity": "ai-solutions",
+          "aws:ResourceTag/project": "negd-rfpb",
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RDSDescribe",
+      "Effect": "Allow",
+      "Action": [
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBClusters",
+        "rds:ListTagsForResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "OpenSearchListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "es:ListDomainNames"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "OpenSearchDomainScoped",
+      "Effect": "Allow",
+      "Action": [
+        "es:ESHttpGet",
+        "es:ESHttpPost",
+        "es:ESHttpPut",
+        "es:ESHttpDelete",
+        "es:DescribeDomain"
+      ],
+      "Resource": [
+        "arn:aws:es:ap-south-1:*:domain/negd-rfpb-*",
+        "arn:aws:es:ap-south-2:*:domain/negd-rfpb-*"
+      ]
+    },
+    {
+      "Sid": "SecretsManagerListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:ListSecrets"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SecretsManagerReadScoped",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:DescribeSecret"
+      ],
+      "Resource": [
+        "arn:aws:secretsmanager:ap-south-1:*:secret:negd-rfpb-*",
+        "arn:aws:secretsmanager:ap-south-2:*:secret:negd-rfpb-*"
+      ]
+    },
+    {
+      "Sid": "KMSListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "kms:ListKeys",
+        "kms:ListAliases"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "KMSUseKeysTagScoped",
+      "Effect": "Allow",
+      "Action": [
+        "kms:Decrypt",
+        "kms:Encrypt",
+        "kms:GenerateDataKey",
+        "kms:DescribeKey"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/entity": "ai-solutions",
+          "aws:ResourceTag/project": "negd-rfpb",
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "LambdaListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:ListFunctions"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "LambdaInvokeScoped",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:InvokeFunction",
+        "lambda:GetFunction",
+        "lambda:GetFunctionConfiguration"
+      ],
+      "Resource": [
+        "arn:aws:lambda:ap-south-1:*:function:negd-rfpb-*",
+        "arn:aws:lambda:ap-south-2:*:function:negd-rfpb-*"
+      ]
+    },
+    {
+      "Sid": "SQSListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:ListQueues"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SQSAccessScoped",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:SendMessage",
+        "sqs:ReceiveMessage",
+        "sqs:DeleteMessage",
+        "sqs:GetQueueAttributes"
+      ],
+      "Resource": [
+        "arn:aws:sqs:ap-south-1:*:negd-rfpb-*",
+        "arn:aws:sqs:ap-south-2:*:negd-rfpb-*"
+      ]
+    },
+    {
+      "Sid": "SNSListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "sns:ListTopics",
+        "sns:ListSubscriptions"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SNSAccessScoped",
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish",
+        "sns:Subscribe"
+      ],
+      "Resource": [
+        "arn:aws:sns:ap-south-1:*:negd-rfpb-*",
+        "arn:aws:sns:ap-south-2:*:negd-rfpb-*"
+      ]
+    },
+    {
+      "Sid": "BedrockDiscoverModels",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:ListFoundationModels",
+        "bedrock:GetFoundationModel",
+        "bedrock:ListInferenceProfiles",
+        "bedrock:GetInferenceProfile"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "BedrockInvokeScoped",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream",
+        "bedrock:Converse",
+        "bedrock:ConverseStream"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:ap-south-1::foundation-model/*",
+        "arn:aws:bedrock:us-east-1::foundation-model/*",
+        "arn:aws:bedrock:ap-south-1:*:inference-profile/*",
+        "arn:aws:bedrock:us-east-1:*:inference-profile/*",
+        "arn:aws:bedrock:ap-south-1:*:application-inference-profile/*",
+        "arn:aws:bedrock:us-east-1:*:application-inference-profile/*"
+      ]
+    },
+    {
+      "Sid": "CloudWatchLogsNamePattern",
+      "Effect": "Allow",
+      "Action": [
+        "logs:GetLogEvents",
+        "logs:FilterLogEvents",
+        "logs:DescribeLogGroups",
+        "logs:DescribeLogStreams",
+        "logs:StartQuery",
+        "logs:GetQueryResults"
+      ],
+      "Resource": [
+        "arn:aws:logs:ap-south-1:*:log-group:/aws/eks/negd-*",
+        "arn:aws:logs:ap-south-1:*:log-group:/aws/eks/negd-*:*",
+        "arn:aws:logs:ap-south-2:*:log-group:/aws/eks/negd-*",
+        "arn:aws:logs:ap-south-2:*:log-group:/aws/eks/negd-*:*",
+        "arn:aws:logs:ap-south-1:*:log-group:/negd-rfpb/*",
+        "arn:aws:logs:ap-south-1:*:log-group:/negd-rfpb/*:*",
+        "arn:aws:logs:ap-south-2:*:log-group:/negd-rfpb/*",
+        "arn:aws:logs:ap-south-2:*:log-group:/negd-rfpb/*:*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "EC2DescribeInstancesAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceStatus"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SSMSessionStartTagScoped",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:StartSession"
+      ],
+      "Resource": [
+        "arn:aws:ec2:ap-south-1:*:instance/*",
+        "arn:aws:ec2:ap-south-2:*:instance/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "ssm:resourceTag/entity": "ai-solutions",
+          "ssm:resourceTag/project": "negd-rfpb"
+        }
+      }
+    },
+    {
+      "Sid": "SSMSessionStartDocument",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:StartSession"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-south-1:*:document/SSM-SessionManagerRunShell",
+        "arn:aws:ssm:ap-south-2:*:document/SSM-SessionManagerRunShell"
+      ]
+    },
+    {
+      "Sid": "SSMManageOwnSession",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:TerminateSession",
+        "ssm:ResumeSession"
+      ],
+      "Resource": [
+        "arn:aws:ssm:ap-south-1:*:session/${aws:userid}-*",
+        "arn:aws:ssm:ap-south-2:*:session/${aws:userid}-*"
+      ]
+    },
+    {
+      "Sid": "SSMSessionDescribeAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:DescribeInstanceInformation",
+        "ssm:DescribeSessions",
+        "ssm:GetConnectionStatus"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SSMMessagesSessionChannel",
+      "Effect": "Allow",
+      "Action": [
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "STSGetCallerIdentity",
+      "Effect": "Allow",
+      "Action": [
+        "sts:GetCallerIdentity"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "STSAssumeRoleTagBased",
+      "Effect": "Allow",
+      "Action": [
+        "sts:AssumeRole"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "negd-rfpb"
+        }
+      }
+    }
+  ]
+}

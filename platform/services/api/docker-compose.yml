@@ -1,0 +1,111 @@
+services:
+  db:
+    image: postgres:16
+    container_name: rfp_tool_db
+    environment:
+      POSTGRES_USER: rfp
+      POSTGRES_PASSWORD: rfp_dev_password
+      POSTGRES_DB: rfp_tool
+    ports:
+      - "5433:5432"
+    volumes:
+      - rfp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rfp -d rfp_tool"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:2.2.0
+    container_name: rfp_tool_localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: s3
+      DEBUG: 0
+      DOCKER_HOST: unix:///var/run/docker.sock
+    volumes:
+      - localstack_data:/tmp/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: rfp_tool_rabbitmq
+    ports:
+      - "5672:5672"      # AMQP
+      - "15672:15672"    # Management UI (guest:guest)
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rfp_tool_app
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://rfp:rfp_dev_password@db:5432/rfp_tool
+      DB_HOST: db
+      DB_USER: rfp
+      DB_NAME: rfp_tool
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      S3_ENDPOINT_URL: http://localstack:4566
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_REGION: us-east-1
+      S3_BUCKET_NAME: rfp-uploads
+      EXTRACTION_SERVICE_URL: http://host.docker.internal:8010
+      ENV: local
+      DEBUG: "true"
+      LOG_LEVEL: INFO
+    depends_on:
+      db:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - .:/app
+    restart: unless-stopped
+
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rfp_tool_celery
+    command: celery -A app.services.celery_app worker --loglevel=info
+    environment:
+      DATABASE_URL: postgresql+asyncpg://rfp:rfp_dev_password@db:5432/rfp_tool
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      S3_ENDPOINT_URL: http://localstack:4566
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_REGION: us-east-1
+      S3_BUCKET_NAME: rfp-uploads
+      EXTRACTION_SERVICE_URL: http://host.docker.internal:8010
+      ENV: local
+      DEBUG: "false"
+      LOG_LEVEL: INFO
+    depends_on:
+      - db
+      - rabbitmq
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - .:/app
+    restart: unless-stopped
+
+volumes:
+  rfp_pgdata:
+  localstack_data:

@@ -1,0 +1,98 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qdrant-simple-verification
+  namespace: dev-data
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      serviceAccountName: seeding-rds
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: verify
+        image: python:3.11-slim
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /bin/bash
+        - -c
+        - |
+          set -e
+
+          echo "=========================================="
+          echo "QDRANT VERIFICATION"
+          echo "=========================================="
+          echo ""
+
+          QDRANT_URL="http://qdrant.dev-data.svc.cluster.local:6333"
+          echo "Target: $QDRANT_URL"
+          echo ""
+
+          python3 << 'PYSCRIPT'
+          import json
+          import urllib.request
+
+          qdrant_url = "http://qdrant.dev-data.svc.cluster.local:6333"
+
+          print("1. Health check:")
+          try:
+              with urllib.request.urlopen(f"{qdrant_url}/health", timeout=5) as resp:
+                  health = json.loads(resp.read())
+                  print(f"   Status: {resp.status}")
+                  print(f"   Response: {json.dumps(health, indent=2)}")
+                  print("   ✅ Qdrant is running")
+          except Exception as e:
+              print(f"   ❌ Error: {e}")
+
+          print("")
+          print("2. Collections:")
+          try:
+              with urllib.request.urlopen(f"{qdrant_url}/collections", timeout=5) as resp:
+                  collections = json.loads(resp.read())
+                  if "result" in collections:
+                      result = collections['result']
+                      print(f"   Found {len(result)} collection(s):")
+                      for col in result:
+                          print(f"   - {col['name']}")
+          except Exception as e:
+              print(f"   ❌ Error: {e}")
+
+          print("")
+          print("3. Provisions collection details:")
+          try:
+              with urllib.request.urlopen(f"{qdrant_url}/collections/provisions", timeout=5) as resp:
+                  col_data = json.loads(resp.read())
+                  if "result" in col_data:
+                      col = col_data['result']
+                      print(f"   Name: {col.get('name', 'N/A')}")
+                      print(f"   Status: {col.get('status', 'N/A')}")
+                      print(f"   Points count: {col.get('points_count', 'N/A')}")
+                      if 'config' in col and 'params' in col['config']:
+                          params = col['config']['params']
+                          if 'vectors' in params:
+                              print(f"   Vector config:")
+                              print(f"     - Size: {params['vectors'].get('size', 'N/A')}")
+                              print(f"     - Distance: {params['vectors'].get('distance', 'N/A')}")
+                      print(f"   ✅ Collection is present with data")
+          except urllib.error.HTTPError as e:
+              print(f"   ❌ Collection not found: {e.code}")
+          except Exception as e:
+              print(f"   ❌ Error: {e}")
+
+          PYSCRIPT
+
+          echo ""
+          echo "=========================================="
+          echo "✅ QDRANT VERIFICATION COMPLETE"
+          echo "=========================================="

@@ -1,0 +1,330 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EKSFullAdmin",
+      "Effect": "Allow",
+      "Action": "eks:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "DenyClusterAndInfraDeletion",
+      "Effect": "Deny",
+      "Action": [
+        "eks:DeleteCluster",
+        "eks:DeleteNodegroup",
+        "eks:DeleteFargateProfile"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ECRFullAccess",
+      "Effect": "Allow",
+      "Action": "ecr:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SecretsManagerFullAccess",
+      "Effect": "Allow",
+      "Action": "secretsmanager:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "KMSAdmin",
+      "Effect": "Allow",
+      "Action": "kms:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "KMSDenyScheduleKeyDeletionWithoutMFA",
+      "Effect": "Deny",
+      "Action": "kms:ScheduleKeyDeletion",
+      "Resource": "*",
+      "Condition": {
+        "BoolIfExists": {
+          "aws:MultiFactorAuthPresent": "false"
+        }
+      }
+    },
+    {
+      "Sid": "ELBFullAccess",
+      "Effect": "Allow",
+      "Action": "elasticloadbalancing:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "Route53FullAccess",
+      "Effect": "Allow",
+      "Action": "route53:*",
+      "Resource": "*"
+    },
+    {
+      "Sid": "CloudFrontFullAccess",
+      "Effect": "Allow",
+      "Action": "cloudfront:*",
+      "Resource": "*"
+    },
+    {
+      "Sid": "LambdaFullAccess",
+      "Effect": "Allow",
+      "Action": "lambda:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "StepFunctionsFullAccess",
+      "Effect": "Allow",
+      "Action": "states:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SQSFullAccess",
+      "Effect": "Allow",
+      "Action": "sqs:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "SNSFullAccess",
+      "Effect": "Allow",
+      "Action": "sns:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "EFSFullAccess",
+      "Effect": "Allow",
+      "Action": "elasticfilesystem:*",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "BedrockModelAccessAdmin",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:ListFoundationModels",
+        "bedrock:GetFoundationModel",
+        "bedrock:GetFoundationModelAvailability",
+        "bedrock:ListFoundationModelAgreementOffers",
+        "bedrock:CreateFoundationModelAgreement",
+        "bedrock:DeleteFoundationModelAgreement",
+        "bedrock:GetUseCaseForModelAccess",
+        "bedrock:PutUseCaseForModelAccess",
+        "bedrock:ListInferenceProfiles",
+        "bedrock:GetInferenceProfile",
+        "bedrock:ListCustomModels",
+        "bedrock:ListImportedModels",
+        "bedrock:ListProvisionedModelThroughputs",
+        "bedrock:ListMarketplaceModelEndpoints",
+        "bedrock:ListPromptRouters",
+        "bedrock:ListGuardrails"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "MarketplaceSubscribeForBedrockModelAccess",
+      "Effect": "Allow",
+      "Action": [
+        "aws-marketplace:Subscribe",
+        "aws-marketplace:Unsubscribe",
+        "aws-marketplace:ViewSubscriptions"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:CalledViaLast": "bedrock.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "BedrockInvokeScoped",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream",
+        "bedrock:Converse",
+        "bedrock:ConverseStream"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:ap-south-1::foundation-model/*",
+        "arn:aws:bedrock:us-east-1::foundation-model/*",
+        "arn:aws:bedrock:ap-south-1:*:inference-profile/*",
+        "arn:aws:bedrock:us-east-1:*:inference-profile/*",
+        "arn:aws:bedrock:ap-south-1:*:application-inference-profile/*",
+        "arn:aws:bedrock:us-east-1:*:application-inference-profile/*"
+      ]
+    },
+    {
+      "Sid": "IAMLimitedAccess",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:CreatePolicy",
+        "iam:DeletePolicy",
+        "iam:PassRole",
+        "iam:CreateInstanceProfile",
+        "iam:AddRoleToInstanceProfile",
+        "iam:RemoveRoleFromInstanceProfile",
+        "iam:DeleteInstanceProfile",
+        "iam:CreateServiceLinkedRole",
+        "iam:GetRole",
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "iam:ListRoles",
+        "iam:ListPolicies",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListRolePolicies",
+        "iam:ListInstanceProfiles",
+        "iam:ListInstanceProfilesForRole",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:TagPolicy",
+        "iam:UntagPolicy",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:GetRolePolicy"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "IAMDenyHumanUserManagement",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateUser",
+        "iam:DeleteUser",
+        "iam:CreateGroup",
+        "iam:DeleteGroup",
+        "iam:AttachUserPolicy",
+        "iam:DetachUserPolicy",
+        "iam:AttachGroupPolicy",
+        "iam:DetachGroupPolicy",
+        "iam:CreateLoginProfile",
+        "iam:UpdateLoginProfile",
+        "iam:DeleteLoginProfile",
+        "iam:AddUserToGroup",
+        "iam:RemoveUserFromGroup",
+        "iam:CreateAccessKey",
+        "iam:DeleteAccessKey"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "STSFullAccess",
+      "Effect": "Allow",
+      "Action": "sts:*",
+      "Resource": "*"
+    },
+    {
+      "Sid": "DynamoDBTerraformStateManagement",
+      "Effect": "Allow",
+      "Action": "dynamodb:*",
+      "Resource": "arn:aws:dynamodb:*:*:table/negd-rfpb-*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    }
+  ]
+}

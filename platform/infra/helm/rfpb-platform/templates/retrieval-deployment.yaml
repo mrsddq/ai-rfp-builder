@@ -1,0 +1,204 @@
+{{- if .Values.retrieval.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rfpb-platform.fullname" . }}-retrieval
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rfpb-platform.labels" . | nindent 4 }}
+    component: retrieval
+spec:
+  replicas: {{ .Values.retrieval.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "rfpb-platform.selectorLabels" . | nindent 6 }}
+      component: retrieval
+  template:
+    metadata:
+      labels:
+        {{- include "rfpb-platform.selectorLabels" . | nindent 8 }}
+        component: retrieval
+    spec:
+      {{- include "rfpb-platform.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "rfpb-platform.serviceAccountName" . }}
+      {{- if .Values.volumes.data.enabled }}
+      initContainers:
+      - name: prepare-data
+        image: busybox:1.35
+        command: ['sh', '-c', 'mkdir -p /srv/data/config /srv/data/corpus && echo "{}" > /srv/data/config/template_config.json && echo "col1,col2" > /srv/data/corpus/corpus_index.csv']
+        volumeMounts:
+        - name: data
+          mountPath: /srv/data
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      {{- end }}
+      containers:
+      - name: retrieval
+        image: "{{ .Values.image.registry }}/{{ .Values.retrieval.image.name }}:{{ .Values.retrieval.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.retrieval.port }}
+          protocol: TCP
+        env:
+        # Common config
+        - name: ENV
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: ENV
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DEBUG
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LOG_LEVEL
+
+        # Vector DB and search
+        - name: QDRANT_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: QDRANT_URL
+        - name: OPENSEARCH_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OPENSEARCH_URL
+
+        # Retrieval strategy
+        - name: RETRIEVAL_DENSE_TOP_K
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: RETRIEVAL_DENSE_TOP_K
+        - name: RETRIEVAL_SPARSE_TOP_K
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: RETRIEVAL_SPARSE_TOP_K
+        - name: RETRIEVAL_FUSE_TO
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: RETRIEVAL_FUSE_TO
+        - name: RETRIEVAL_RERANK_TO
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: RETRIEVAL_RERANK_TO
+        - name: RETRIEVAL_MIN_SCORE
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: RETRIEVAL_MIN_SCORE
+        - name: RETRIEVAL_MODE
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: RETRIEVAL_MODE
+
+        # Models (reranking, embedding)
+        - name: EMBEDDING_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: EMBEDDING_MODEL
+        - name: RERANKER_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: RERANKER_MODEL
+        - name: OLLAMA_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OLLAMA_BASE_URL
+        - name: OLLAMA_EMBEDDING_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OLLAMA_EMBEDDING_URL
+        # OCR configuration (from secret)
+        - name: OCR_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OCR_ENABLED
+        - name: OCR_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: retrieval-ocr-config
+              key: OCR_BASE_URL
+        - name: OCR_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: retrieval-ocr-config
+              key: OCR_API_KEY
+
+        {{- if .Values.retrieval.probes.readiness.enabled }}
+        readinessProbe:
+          httpGet:
+            path: {{ .Values.retrieval.probes.readiness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.retrieval.probes.readiness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.retrieval.probes.readiness.periodSeconds }}
+          timeoutSeconds: {{ .Values.retrieval.probes.readiness.timeoutSeconds }}
+          failureThreshold: {{ .Values.retrieval.probes.readiness.failureThreshold }}
+        {{- end }}
+        {{- if .Values.retrieval.probes.liveness.enabled }}
+        livenessProbe:
+          httpGet:
+            path: {{ .Values.retrieval.probes.liveness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.retrieval.probes.liveness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.retrieval.probes.liveness.periodSeconds }}
+          timeoutSeconds: {{ .Values.retrieval.probes.liveness.timeoutSeconds }}
+          failureThreshold: {{ .Values.retrieval.probes.liveness.failureThreshold }}
+        {{- end }}
+
+        resources:
+          {{- toYaml .Values.retrieval.resources | nindent 10 }}
+
+        {{- if .Values.volumes.data.enabled }}
+        volumeMounts:
+        - name: data
+          mountPath: /srv/data
+        {{- end }}
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 1000
+
+      {{- if .Values.volumes.data.enabled }}
+      volumes:
+      - name: data
+        {{- if eq .Values.volumes.data.type "emptyDir" }}
+        emptyDir: {}
+        {{- else if eq .Values.volumes.data.type "configMap" }}
+        configMap:
+          name: {{ include "rfpb-platform.fullname" . }}-data
+        {{- end }}
+      {{- end }}
+
+{{- end }}

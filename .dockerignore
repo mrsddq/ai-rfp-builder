@@ -1,7 +1,7 @@
-.git
-.venv
-data
-tests
-__pycache__
-*.pyc
-.env
+**
+!requirements.txt
+!app.py
+!templates/
+!templates/**
+!static/
+!static/**

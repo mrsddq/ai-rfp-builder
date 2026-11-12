@@ -1,0 +1,132 @@
+---
+# Allow only API gateway (APISIX) to communicate with inference namespace
+# All other ingress to inference is blocked by default-deny policy
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-inference
+  namespace: inference
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: ingress-allow
+  annotations:
+    platform.meity.gov.in/description: "Allow ingress from gateway namespace to inference pods on serving port"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: vllm-inference
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: apisix
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# Allow KServe inference services to receive traffic from gateway
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-to-kserve
+  namespace: inference
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: ingress-allow
+  annotations:
+    platform.meity.gov.in/description: "Allow ingress from gateway namespace to KServe inference services"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: kserve-inference
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: apisix
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8443
+---
+# Allow inference pods to pull models from S3 and access DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: inference-egress-essentials
+  namespace: inference
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: egress-allow
+  annotations:
+    platform.meity.gov.in/description: "Allow inference pods DNS resolution and S3 model downloads"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    # Allow DNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow HTTPS egress for S3 model downloads and AWS APIs
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# Allow monitoring namespace to scrape metrics from inference pods
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-monitoring-scrape
+  namespace: inference
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: ingress-allow
+  annotations:
+    platform.meity.gov.in/description: "Allow Prometheus to scrape inference pod metrics"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 9090

@@ -1,0 +1,139 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kb-rds-migration-dev-{{ now | date "20060102150405" }}
+  namespace: dev
+  labels:
+    entity: ai-solutions
+    project: rfp-builder
+    env: dev
+    managedBy: kubectl
+    component: rds-migration
+  annotations:
+    description: "RDS migration job for KB bundle"
+spec:
+  backoffLimit: 1
+  completions: 1
+  parallelism: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        entity: ai-solutions
+        project: rfp-builder
+        env: dev
+        component: rds-migration
+    spec:
+      serviceAccountName: rfpb-platform
+      restartPolicy: Never
+      initContainers:
+      - name: download-kb
+        image: amazon/aws-cli:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          echo "🔍 Downloading KB bundle from S3..."
+          mkdir -p /tmp/kb-migration
+          # Download the complete bundle (MANIFEST, SHA256SUMS, qdrant, opensearch, zip, migrations)
+          aws s3 sync "s3://mum-s3-mlops-rfp-builder-dev/kb-bundle/" /tmp/kb-migration/ \
+            --exclude ".DS_Store" \
+            --exclude "kb-c6663dbc4f4f/*" \
+            --exclude "kb-e9715442c5d9/*"
+          echo "✅ KB bundle files downloaded"
+          ls -lR /tmp/kb-migration | head -30
+        volumeMounts:
+        - name: work-dir
+          mountPath: /tmp/kb-migration
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65534
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      containers:
+      - name: rds-migration
+        image: "000000000000.dkr.ecr.ap-south-1.amazonaws.com/mum-ecr-ingestion-rfp-builder-dev:7a2dac5"
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          WORK_DIR="/tmp/kb-migration"
+          DATA_DIR="/tmp/kb-data"
+
+          echo "📄 KB bundle files:"
+          ls -lR "${WORK_DIR}" | head -40
+
+          echo "🔄 Running KB bundle import..."
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          # Ensure kb_bundle.py is in the root (should already be there from sync)
+          if [ ! -f "${WORK_DIR}/kb_bundle.py" ]; then
+            echo "WARNING: kb_bundle.py not in root, trying to copy from kb-e9715442c5d9/"
+            cp "${WORK_DIR}/kb-e9715442c5d9/kb_bundle.py" "${WORK_DIR}/" 2>/dev/null || echo "Failed to copy"
+          fi
+
+          if [ -f "${WORK_DIR}/kb_bundle.py" ]; then
+            mkdir -p "${DATA_DIR}"
+
+            echo "📦 Extracting negd-rfpb-data.zip..."
+            python3 -m zipfile -e "${WORK_DIR}/negd-rfpb-data.zip" "${DATA_DIR}"
+
+            echo "📥 Importing KB bundle..."
+            python3 "${WORK_DIR}/kb_bundle.py" import \
+              --bundle "${WORK_DIR}" \
+              --qdrant-url "${QDRANT_URL}" \
+              --opensearch-url "${OPENSEARCH_URL}" \
+              --ollama-url "${OLLAMA_BASE_URL}" \
+              --data-dir "${DATA_DIR}"
+            echo "✅ KB import completed"
+          else
+            echo "❌ KB bundle script not found"
+            exit 1
+          fi
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "✅ KB seeding job completed"
+
+        env:
+        - name: QDRANT_URL
+          value: "http://qdrant.dev-data.svc.cluster.local:6333"
+        - name: OPENSEARCH_URL
+          value: "http://opensearch.dev-search.svc.cluster.local:9200"
+        - name: OLLAMA_BASE_URL
+          value: "http://ollama-cpu.dev-ai-inference.svc.cluster.local:11434"
+
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+        volumeMounts:
+        - name: work-dir
+          mountPath: /tmp/kb-migration
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 1000
+
+      volumes:
+      - name: work-dir
+        emptyDir: {}

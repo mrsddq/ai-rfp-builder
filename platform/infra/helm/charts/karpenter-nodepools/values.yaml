@@ -1,0 +1,10 @@
+# Rendered by terraform/modules/eks-nodepools. Both maps are empty by default so the chart
+# renders nothing when installed with no values.
+nodeClasses: {}
+nodePools: {}
+
+# Merged into every rendered object's metadata.labels.
+commonLabels: {}
+
+# Merged into every EC2NodeClass spec.tags — these land on Karpenter-launched instances.
+commonTags: {}

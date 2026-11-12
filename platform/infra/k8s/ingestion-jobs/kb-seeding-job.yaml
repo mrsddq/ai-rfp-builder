@@ -1,0 +1,205 @@
+---
+# KB Bundle Seeding Job (RFPB-216)
+# Parameterized to target any KB bundle revision: kb-{GIT_SHA}
+# Default: kb-e9715442c5d6 (Sept 24, 2026)
+# Runs: python3 kb_bundle.py import
+# Namespace: dev (where API/ingestion pods run)
+# Depends on: alembic-migration-job (must run first)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rfpb-kb-seeding
+  namespace: dev
+  labels:
+    app: rfpb-platform
+    component: ingestion
+    job-type: kb-seeding
+    entity: ai-solutions
+    project: rfp-builder
+    env: dev
+    managedBy: terraform
+spec:
+  backoffLimit: 2
+  completions: 1
+  parallelism: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: rfpb-platform
+        component: ingestion
+        entity: ai-solutions
+        project: rfp-builder
+        env: dev
+    spec:
+      restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      initContainers:
+      # Download KB bundle from S3 (supports any revision via KB_BUNDLE_REVISION param)
+      - name: download-kb-bundle
+        image: amazon/aws-cli:latest
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsUser: 10001
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: AWS_REGION
+          value: ap-south-1
+        # Parameterize KB bundle revision (default: kb-e9715442c5d6)
+        - name: KB_BUNDLE_REVISION
+          value: kb-e9715442c5d6
+        - name: S3_BUCKET
+          value: mum-s3-mlops-rfp-builder-dev
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          echo "=== Downloading KB Bundle from S3 ==="
+          S3_PATH="s3://${S3_BUCKET}/kb-bundle/${KB_BUNDLE_REVISION}"
+          echo "S3 Path: $S3_PATH"
+
+          mkdir -p /tmp/kb-bundle
+          aws s3 cp "$S3_PATH" /tmp/kb-bundle/ --recursive --region ap-south-1
+
+          SIZE=$(du -sh /tmp/kb-bundle | cut -f1)
+          echo "✅ KB bundle downloaded ($SIZE)"
+
+          # Verify critical files
+          if [ ! -f "/tmp/kb-bundle/kb_bundle.py" ]; then
+            echo "❌ ERROR: kb_bundle.py not found in bundle"
+            exit 1
+          fi
+          if [ ! -f "/tmp/kb-bundle/MANIFEST.json" ]; then
+            echo "❌ ERROR: MANIFEST.json not found in bundle"
+            exit 1
+          fi
+          echo "✅ Bundle verified (kb_bundle.py, MANIFEST.json present)"
+          ls -lah /tmp/kb-bundle/ | head -15
+        volumeMounts:
+        - name: kb-data
+          mountPath: /tmp/kb-bundle
+      containers:
+      - name: kb-seeding
+        image: python:3.11-slim
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsUser: 10001
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        # DB credentials (from app-db-credentials secret, namespace: dev)
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: app-db-credentials
+              key: DATABASE_URL
+        # Service endpoints from API ConfigMap (namespace: dev)
+        - name: QDRANT_URL
+          valueFrom:
+            configMapKeyRef:
+              name: rfpb-platform-apps-config
+              key: QDRANT_URL
+        - name: OPENSEARCH_URL
+          valueFrom:
+            configMapKeyRef:
+              name: rfpb-platform-apps-config
+              key: OPENSEARCH_URL
+        - name: OLLAMA_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: rfpb-platform-apps-config
+              key: OLLAMA_BASE_URL
+        - name: EMBEDDING_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: rfpb-platform-apps-config
+              key: EMBEDDING_MODEL
+        # Job config
+        - name: KB_BUNDLE_REVISION
+          value: kb-e9715442c5d6
+        - name: KB_BUNDLE_PATH
+          value: /tmp/kb-bundle
+        - name: KB_DATA_DIR
+          value: /tmp/kb-data
+        - name: ENV
+          value: dev
+        - name: LOG_LEVEL
+          value: info
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          echo "=== KB Bundle Seeding Job (RFPB-216) ==="
+          echo "Bundle: $KB_BUNDLE_REVISION"
+          echo "Data: Qdrant + OpenSearch + PostgreSQL"
+          echo ""
+          echo "Endpoints:"
+          echo "  Qdrant: $QDRANT_URL"
+          echo "  OpenSearch: $OPENSEARCH_URL"
+          echo "  Ollama: $OLLAMA_BASE_URL"
+          echo "  Database: PostgreSQL (from DATABASE_URL secret)"
+          echo ""
+
+          cd $KB_BUNDLE_PATH
+
+          echo "Running kb_bundle.py import..."
+          echo "  --bundle ."
+          echo "  --qdrant-url $QDRANT_URL"
+          echo "  --opensearch-url $OPENSEARCH_URL"
+          echo "  --ollama-url $OLLAMA_BASE_URL"
+          echo "  --data-dir $KB_DATA_DIR"
+          echo "  --replicas 1"
+          echo ""
+
+          python3 kb_bundle.py import \
+            --bundle . \
+            --qdrant-url "$QDRANT_URL" \
+            --opensearch-url "$OPENSEARCH_URL" \
+            --ollama-url "$OLLAMA_BASE_URL" \
+            --data-dir "$KB_DATA_DIR" \
+            --replicas 1
+
+          RESULT=$?
+          if [ $RESULT -eq 0 ]; then
+            echo ""
+            echo "✅ KB Bundle seeding SUCCESS"
+            exit 0
+          else
+            echo ""
+            echo "❌ KB Bundle seeding FAILED (exit: $RESULT)"
+            exit 1
+          fi
+        resources:
+          requests:
+            cpu: 1000m
+            memory: 2Gi
+          limits:
+            cpu: 2000m
+            memory: 4Gi
+        volumeMounts:
+        - name: kb-data
+          mountPath: /tmp/kb-bundle
+          readOnly: true
+        - name: kb-extracted
+          mountPath: /tmp/kb-data
+      volumes:
+      - name: kb-data
+        emptyDir:
+          sizeLimit: 500Mi
+      - name: kb-extracted
+        emptyDir:
+          sizeLimit: 1Gi

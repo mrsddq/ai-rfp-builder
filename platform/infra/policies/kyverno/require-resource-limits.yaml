@@ -1,0 +1,113 @@
+# require-resource-limits.yaml - Kyverno policy requiring CPU/memory limits
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-resource-limits
+  labels:
+    app.kubernetes.io/name: require-resource-limits
+    app.kubernetes.io/component: policies
+    app.kubernetes.io/part-of: mlops-platform
+    app.kubernetes.io/managed-by: kyverno
+  annotations:
+    policies.kyverno.io/title: Require Resource Limits
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      All containers must specify CPU and memory resource limits to prevent
+      resource starvation and ensure proper scheduling on EKS nodes. This
+      policy validates that every container in a Pod has both cpu and memory
+      limits defined.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: validate-resource-limits
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - "mlops-*"
+                - "monitoring"
+                - "inference"
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+          - clusterRoles:
+              - cluster-admin
+      validate:
+        message: >-
+          All containers must have CPU and memory limits defined.
+          Container '{{request.object.spec.containers[].name}}' is missing resource limits.
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  limits:
+                    memory: "?*"
+                    cpu: "?*"
+
+    - name: validate-init-container-limits
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - "mlops-*"
+                - "monitoring"
+                - "inference"
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+      preconditions:
+        all:
+          - key: "{{ request.object.spec.initContainers[] | length(@) }}"
+            operator: GreaterThanOrEquals
+            value: 1
+      validate:
+        message: >-
+          All init containers must have CPU and memory limits defined.
+        pattern:
+          spec:
+            initContainers:
+              - resources:
+                  limits:
+                    memory: "?*"
+                    cpu: "?*"
+
+    - name: validate-resource-requests
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - "mlops-*"
+                - "monitoring"
+                - "inference"
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+      validate:
+        message: >-
+          All containers must have CPU and memory requests defined for proper scheduling.
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests:
+                    memory: "?*"
+                    cpu: "?*"

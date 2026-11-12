@@ -1,0 +1,88 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars.json
+*.tfvars.local
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.tflint.d/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+*.egg
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+
+# Temp / editor / office lock files
+*~
+*.tmp
+*.temp
+*.bak
+*.bkp
+*.orig
+~$*
+
+# Never commit — scratch / local-only work
+do-not-commit/
+do_not_commit/
+scratch/
+.local/
+
+# Claude agent tracking (local session logs, not version controlled)
+.claude/agent-tracking/
+~/.claude/agent-tracking/
+
+# Claude Code git worktrees (local isolation only)
+.claude/worktrees/
+
+# Local documentation / handoff / design artifacts
+docs/handoff/
+docs/scope/
+docs/superpowers/
+docs/marked-to-deletion/
+
+# RFPB-172: ticket planning docs removed from history 2026-09-12; kept out of tracking so they can't be re-added
+docs/plans/RFPB-172-ingress-implementation-plan.md
+specs/001-ingress-alb-nginx-apisix/
+
+# Helm
+helm/charts/*/charts/
+*.tgz
+
+# Secrets (never commit)
+**/secrets/
+*.pem
+*.key
+kubeconfig*
+docs/ingress/INGRESS-FIX-SUMMARY.md
+TEST_F5_NGINX_WILDCARD.sh

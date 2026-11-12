@@ -1,0 +1,48 @@
+# Lint and `helm template` fixture ONLY. Terraform (terraform/modules/eks-nodepools) supplies the
+# real values for every environment; nothing wires this file into an actual release.
+#
+# This file is NOT evidence about the eks-nodepools module's archetype logic. The gpu-primary D5
+# guard rows below are hand-written to give the chart something to render — they pass whether or
+# not `local.archetype_defaults["gpu-primary"]` in the Terraform module still carries them. The
+# module's own `rendered_values` output is what phase 4 asserts against for that.
+
+nodeClasses:
+  general:
+    role: "REPLACE-ME-node-role-name"
+    discoveryTagValue: "REPLACE-ME-cluster-name"
+
+nodePools:
+  general:
+    nodeClass: general
+    requirements:
+      - key: karpenter.k8s.aws/instance-category
+        operator: In
+        values: ["c", "m", "r"]
+      - key: kubernetes.io/arch
+        operator: In
+        values: ["amd64"]
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 30s
+
+  gpu-primary:
+    nodeClass: general
+    taints:
+      - key: nvidia.com/gpu
+        value: "present"
+        effect: NoSchedule
+    requirements:
+      # instance-family, as for every GPU pool
+      - key: karpenter.k8s.aws/instance-family
+        operator: In
+        values: ["g6e", "p4d"]
+      # D5 guard, row 1 — a node in this pool must carry real multi-GPU capacity.
+      - key: karpenter.k8s.aws/instance-gpu-count
+        operator: Gt
+        values: ["1"]
+      # D5 guard, row 2 — bound the instance size. 16xlarge is deliberately absent: g6e.16xlarge
+      # is a SINGLE-GPU instance, so row 1 already excludes it and listing it here admits nothing.
+      - key: karpenter.k8s.aws/instance-size
+        operator: In
+        values: ["12xlarge", "24xlarge", "48xlarge"]
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 900s

@@ -1,0 +1,92 @@
+# Development environment overrides
+# Usage: helm install rfpb-platform . -f values.yaml -f values-dev.yaml
+# Or: helm install rfpb-platform . -f values-dev.yaml
+
+environment: dev
+
+# Reduce resources in dev
+api:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+extraction:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+retrieval:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+web:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+ingestion:
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Dev cluster DNS names
+externals:
+  postgres:
+    host: postgres.data.svc.cluster.local
+  qdrant:
+    host: qdrant.dev-data.svc.cluster.local
+  opensearch:
+    host: dev-opensearch-all-in-one-nodes.dev-data.svc.cluster.local
+  redis:
+    host: valkey.dev-data.svc.cluster.local
+  ollama:
+    host: ollama-cpu.dev-ai-inference.svc.cluster.local
+
+config:
+  debug: "true"
+  logLevel: DEBUG
+  authMode: local
+
+# Scale to 0 after hours (optional, disabled by default)
+autoscaling:
+  enabled: false
+  type: keda-cronhpa
+  cronHPA:
+    scaleUpSchedule: "30 0 * * *"     # 6am IST = 00:30 UTC
+    scaleDownSchedule: "30 17 * * *"  # 11pm IST = 17:30 UTC
+    minReplicas: 0
+    maxReplicas: 1
+
+# Mergeable Ingress: dev uses NGINX Mergeable pattern (master in dev-core, minions in services)
+ingress:
+  enabled: true
+  mergeableType: minion
+
+# RDS migration job configuration
+rdsMigration:
+  enabled: true

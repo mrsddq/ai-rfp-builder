@@ -1,0 +1,18 @@
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: platform-critical
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/priority-tier: critical
+  annotations:
+    platform.meity.gov.in/description: "Critical platform services - monitoring, security, networking. Never preempted by workloads."
+value: 1000000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: >-
+  Reserved for critical platform infrastructure components including
+  API gateway, monitoring stack, security tools, and cluster operations.
+  These pods will preempt all lower-priority workloads to ensure platform stability.

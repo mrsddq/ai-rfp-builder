@@ -1,0 +1,368 @@
+// Jenkinsfile.model - Model CI/CD pipeline
+// Validates, evaluates, registers, and deploys ML models with canary strategy
+
+@Library('shared-library') _
+
+pipeline {
+    agent {
+        kubernetes {
+            label 'mlops-model-builder'
+            yamlFile 'cicd/jenkins-agents/gpu-agent.yaml'
+        }
+    }
+
+    environment {
+        MODEL_NAME          = "${params.MODEL_NAME ?: 'default-model'}"
+        AWS_REGION          = 'ap-south-1'
+        ECR_REGISTRY        = "${env.AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        MLFLOW_TRACKING_URI = 'http://mlflow.mlops-platform.svc.cluster.local:5000'
+        KSERVE_NAMESPACE    = 'mlops-serving'
+        MODEL_STORE_BUCKET  = 's3://meity-mlops-model-store'
+        CANARY_WEIGHT       = '10'
+        VALIDATION_DURATION = '300'
+        METRICS_THRESHOLD_LATENCY_P95 = '2000'
+        METRICS_THRESHOLD_ERROR_RATE  = '0.01'
+    }
+
+    options {
+        timeout(time: 120, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+        timestamps()
+        ansiColor('xterm')
+    }
+
+    parameters {
+        string(name: 'MODEL_NAME', defaultValue: '', description: 'Model name identifier')
+        string(name: 'MODEL_VERSION', defaultValue: '', description: 'Model version to deploy')
+        string(name: 'MODEL_ARTIFACT_PATH', defaultValue: '', description: 'S3 path to model artifact')
+        choice(name: 'ENVIRONMENT', choices: ['dev', 'uat', 'prod'], description: 'Target environment')
+        booleanParam(name: 'SKIP_EVALUATION', defaultValue: false, description: 'Skip evaluation suite (re-deployment only)')
+        string(name: 'CANARY_PERCENTAGE', defaultValue: '10', description: 'Initial canary traffic percentage')
+    }
+
+    stages {
+        stage('Validate Model Artifact') {
+            steps {
+                container('python') {
+                    script {
+                        env.MODEL_VERSION = params.MODEL_VERSION ?: env.BUILD_NUMBER
+                        env.GIT_COMMIT_SHORT = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                        currentBuild.displayName = "#${env.BUILD_NUMBER} - ${params.MODEL_NAME}:${env.MODEL_VERSION} (${params.ENVIRONMENT})"
+                    }
+                    sh """
+                        pip install boto3 mlflow onnx safetensors --quiet
+                        mkdir -p reports
+
+                        python -c "
+import sys
+sys.path.insert(0, '.')
+from scripts.model_validator import ModelValidator
+
+validator = ModelValidator(
+    model_path='${params.MODEL_ARTIFACT_PATH}',
+    model_name='${params.MODEL_NAME}',
+    model_version='${env.MODEL_VERSION}'
+)
+
+validator.validate_checksum()
+validator.validate_format()
+validator.validate_metadata()
+validator.validate_input_output_schema()
+validator.generate_report('reports/validation-report.json')
+print('Model artifact validation PASSED')
+"
+                    """
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'reports/validation-report.json', allowEmptyArchive: true
+                }
+            }
+        }
+
+        stage('Run Evaluation Suite') {
+            when {
+                expression { !params.SKIP_EVALUATION }
+            }
+            steps {
+                container('gpu') {
+                    sh """
+                        pip install -r requirements-eval.txt --quiet
+                        mkdir -p reports/evaluation
+
+                        python scripts/evaluate_model.py \
+                            --model-path=${params.MODEL_ARTIFACT_PATH} \
+                            --model-name=${params.MODEL_NAME} \
+                            --eval-dataset=s3://meity-mlops-datasets/eval/${params.MODEL_NAME}/ \
+                            --output-dir=reports/evaluation \
+                            --metrics-file=reports/evaluation/metrics.json \
+                            --benchmark-suite=standard \
+                            --gpu-enabled
+                    """
+
+                    script {
+                        def metrics = readJSON file: 'reports/evaluation/metrics.json'
+                        echo "Evaluation Results:"
+                        echo "  Accuracy: ${metrics.accuracy}"
+                        echo "  F1 Score: ${metrics.f1_score}"
+                        echo "  Latency P50: ${metrics.latency_p50}ms"
+                        echo "  Latency P95: ${metrics.latency_p95}ms"
+                        echo "  Throughput: ${metrics.throughput_rps} req/s"
+
+                        if (metrics.latency_p95 > env.METRICS_THRESHOLD_LATENCY_P95.toInteger()) {
+                            error("Model latency P95 (${metrics.latency_p95}ms) exceeds threshold (${env.METRICS_THRESHOLD_LATENCY_P95}ms)")
+                        }
+
+                        env.EVAL_ACCURACY = metrics.accuracy.toString()
+                        env.EVAL_F1 = metrics.f1_score.toString()
+                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'reports/evaluation/**', allowEmptyArchive: true
+                    publishHTML(target: [
+                        reportDir: 'reports/evaluation',
+                        reportFiles: 'report.html',
+                        reportName: 'Model Evaluation Report'
+                    ])
+                }
+            }
+        }
+
+        stage('Register in MLflow') {
+            steps {
+                container('python') {
+                    sh """
+                        pip install mlflow boto3 --quiet
+                        mkdir -p reports
+
+                        python -c "
+import mlflow
+import json
+
+mlflow.set_tracking_uri('${MLFLOW_TRACKING_URI}')
+
+model_uri = '${params.MODEL_ARTIFACT_PATH}'
+result = mlflow.register_model(
+    model_uri=model_uri,
+    name='${params.MODEL_NAME}',
+    tags={
+        'version': '${env.MODEL_VERSION}',
+        'environment': '${params.ENVIRONMENT}',
+        'build_number': '${env.BUILD_NUMBER}',
+        'git_commit': '${env.GIT_COMMIT_SHORT}',
+        'accuracy': '${env.EVAL_ACCURACY ?: \"N/A\"}',
+        'f1_score': '${env.EVAL_F1 ?: \"N/A\"}'
+    }
+)
+
+client = mlflow.tracking.MlflowClient()
+client.transition_model_version_stage(
+    name='${params.MODEL_NAME}',
+    version=result.version,
+    stage='Staging'
+)
+
+print(f'Registered: ${params.MODEL_NAME} v{result.version} -> Staging')
+
+with open('reports/registration.json', 'w') as f:
+    json.dump({
+        'name': result.name,
+        'version': result.version,
+        'status': result.status,
+        'stage': 'Staging'
+    }, f, indent=2)
+"
+                    """
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'reports/registration.json', allowEmptyArchive: true
+                }
+            }
+        }
+
+        stage('Deploy Canary to KServe') {
+            steps {
+                container('kubectl') {
+                    withCredentials([file(credentialsId: "kubeconfig-${params.ENVIRONMENT}", variable: 'KUBECONFIG')]) {
+                        sh """
+                            cat <<EOF | kubectl apply -f -
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ${params.MODEL_NAME}-canary
+  namespace: ${KSERVE_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ${params.MODEL_NAME}
+    app.kubernetes.io/version: "${env.MODEL_VERSION}"
+    app.kubernetes.io/managed-by: jenkins
+    mlops.meity.gov.in/model-name: ${params.MODEL_NAME}
+    mlops.meity.gov.in/environment: ${params.ENVIRONMENT}
+  annotations:
+    mlops.meity.gov.in/build-number: "${env.BUILD_NUMBER}"
+spec:
+  predictor:
+    canaryTrafficPercent: ${params.CANARY_PERCENTAGE}
+    model:
+      modelFormat:
+        name: pytorch
+      storageUri: "${params.MODEL_ARTIFACT_PATH}"
+      runtime: kserve-torchserve
+      resources:
+        limits:
+          cpu: "4"
+          memory: "16Gi"
+          nvidia.com/gpu: "1"
+        requests:
+          cpu: "2"
+          memory: "8Gi"
+          nvidia.com/gpu: "1"
+    minReplicas: 1
+    maxReplicas: 4
+EOF
+
+                            kubectl wait --for=condition=Ready \
+                                inferenceservice/${params.MODEL_NAME}-canary \
+                                -n ${KSERVE_NAMESPACE} \
+                                --timeout=600s
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Validate Canary Metrics') {
+            steps {
+                container('python') {
+                    sh """
+                        pip install prometheus-api-client requests --quiet
+                        mkdir -p reports
+
+                        python scripts/validate_canary.py \
+                            --model-name=${params.MODEL_NAME} \
+                            --namespace=${KSERVE_NAMESPACE} \
+                            --prometheus-url=http://prometheus.monitoring.svc.cluster.local:9090 \
+                            --duration=${VALIDATION_DURATION} \
+                            --latency-threshold=${METRICS_THRESHOLD_LATENCY_P95} \
+                            --error-rate-threshold=${METRICS_THRESHOLD_ERROR_RATE} \
+                            --output=reports/canary-validation.json
+                    """
+
+                    script {
+                        def result = readJSON file: 'reports/canary-validation.json'
+                        echo "Canary Validation: ${result.status}"
+                        echo "  P95 Latency: ${result.latency_p95}ms"
+                        echo "  Error Rate: ${result.error_rate}"
+                        echo "  Requests: ${result.total_requests}"
+
+                        if (result.status != 'PASSED') {
+                            env.CANARY_FAILED = 'true'
+                            error("Canary validation FAILED: ${result.failure_reason}")
+                        }
+                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'reports/canary-validation.json', allowEmptyArchive: true
+                }
+            }
+        }
+
+        stage('Approval - Promote') {
+            when {
+                expression { params.ENVIRONMENT == 'prod' }
+            }
+            steps {
+                script {
+                    def approval = input(
+                        message: "Promote ${params.MODEL_NAME}:${env.MODEL_VERSION} to full production traffic?",
+                        submitter: 'mlops-approvers,data-science-leads',
+                        submitterParameter: 'approver',
+                        parameters: [
+                            string(name: 'CHANGE_TICKET', defaultValue: '', description: 'Change management ticket ID')
+                        ]
+                    )
+                    env.CHANGE_TICKET = approval.CHANGE_TICKET
+                    env.APPROVED_BY = approval.approver
+                }
+            }
+        }
+
+        stage('Promote - Full Traffic') {
+            steps {
+                container('kubectl') {
+                    withCredentials([file(credentialsId: "kubeconfig-${params.ENVIRONMENT}", variable: 'KUBECONFIG')]) {
+                        sh """
+                            kubectl patch inferenceservice ${params.MODEL_NAME}-canary \
+                                -n ${KSERVE_NAMESPACE} \
+                                --type=merge \
+                                -p '{"spec":{"predictor":{"canaryTrafficPercent": 100}}}'
+
+                            kubectl wait --for=condition=Ready \
+                                inferenceservice/${params.MODEL_NAME}-canary \
+                                -n ${KSERVE_NAMESPACE} \
+                                --timeout=300s
+                        """
+
+                        sh """
+                            pip install mlflow --quiet
+                            python -c "
+import mlflow
+mlflow.set_tracking_uri('${MLFLOW_TRACKING_URI}')
+client = mlflow.tracking.MlflowClient()
+client.transition_model_version_stage(
+    name='${params.MODEL_NAME}',
+    version='${env.MODEL_VERSION}',
+    stage='Production',
+    archive_existing_versions=True
+)
+print('Model promoted to Production in MLflow')
+"
+                        """
+                    }
+                }
+            }
+            post {
+                success {
+                    slackSend(
+                        channel: '#mlops-deployments',
+                        color: 'good',
+                        message: "Model PROMOTED: ${params.MODEL_NAME}:${env.MODEL_VERSION} -> 100% traffic (${params.ENVIRONMENT}) | Approved: ${env.APPROVED_BY ?: 'auto'}"
+                    )
+                }
+            }
+        }
+    }
+
+    post {
+        failure {
+            script {
+                if (env.CANARY_FAILED == 'true') {
+                    container('kubectl') {
+                        withCredentials([file(credentialsId: "kubeconfig-${params.ENVIRONMENT}", variable: 'KUBECONFIG')]) {
+                            sh """
+                                echo "Rolling back canary..."
+                                kubectl delete inferenceservice ${params.MODEL_NAME}-canary \
+                                    -n ${KSERVE_NAMESPACE} --ignore-not-found=true
+                            """
+                        }
+                    }
+                }
+                slackSend(
+                    channel: '#mlops-alerts',
+                    color: 'danger',
+                    message: "Model Pipeline FAILED: ${params.MODEL_NAME}:${env.MODEL_VERSION} (${params.ENVIRONMENT}) - Rollback triggered | ${env.BUILD_URL}"
+                )
+            }
+        }
+        always {
+            cleanWs()
+        }
+    }
+}

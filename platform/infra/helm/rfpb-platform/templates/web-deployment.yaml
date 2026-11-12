@@ -1,0 +1,98 @@
+{{- if .Values.web.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rfpb-platform.fullname" . }}-web
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rfpb-platform.labels" . | nindent 4 }}
+    component: web
+spec:
+  replicas: {{ .Values.web.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "rfpb-platform.selectorLabels" . | nindent 6 }}
+      component: web
+  template:
+    metadata:
+      labels:
+        {{- include "rfpb-platform.selectorLabels" . | nindent 8 }}
+        component: web
+    spec:
+      {{- include "rfpb-platform.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "rfpb-platform.serviceAccountName" . }}
+      containers:
+      - name: web
+        image: "{{ .Values.image.registry }}/{{ .Values.web.image.name }}:{{ .Values.web.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.web.port }}
+          protocol: TCP
+        env:
+        # Nginx on runtime image doesn't need app config, but we can pass it anyway
+        - name: ENV
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: ENV
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LOG_LEVEL
+        volumeMounts:
+        - name: nginx-cache
+          mountPath: /var/cache/nginx
+        - name: nginx-run
+          mountPath: /var/run
+        - name: nginx-tmp
+          mountPath: /tmp
+
+        {{- if .Values.web.probes.readiness.enabled }}
+        readinessProbe:
+          httpGet:
+            path: {{ .Values.web.probes.readiness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.web.probes.readiness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.web.probes.readiness.periodSeconds }}
+          timeoutSeconds: {{ .Values.web.probes.readiness.timeoutSeconds }}
+          failureThreshold: {{ .Values.web.probes.readiness.failureThreshold }}
+        {{- end }}
+        {{- if .Values.web.probes.liveness.enabled }}
+        livenessProbe:
+          httpGet:
+            path: {{ .Values.web.probes.liveness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.web.probes.liveness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.web.probes.liveness.periodSeconds }}
+          timeoutSeconds: {{ .Values.web.probes.liveness.timeoutSeconds }}
+          failureThreshold: {{ .Values.web.probes.liveness.failureThreshold }}
+        {{- end }}
+
+        resources:
+          {{- toYaml .Values.web.resources | nindent 10 }}
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 101
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 101
+      volumes:
+      - name: nginx-cache
+        emptyDir: {}
+      - name: nginx-run
+        emptyDir: {}
+      - name: nginx-tmp
+        emptyDir: {}
+
+{{- end }}

@@ -1,0 +1,67 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rds-verify
+  namespace: dev-data
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      serviceAccountName: seeding-rds
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: verify
+        image: postgres:16
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: PGHOST
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: host
+        - name: PGPORT
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: port
+        - name: PGDATABASE
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: dbname
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: username
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: password
+        - name: PGSSLMODE
+          value: "require"
+        command:
+        - /bin/sh
+        - -c
+        - |
+          echo "=== RDS Schema Verification ==="
+
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -c \
+            "SELECT COUNT(*) as table_count FROM information_schema.tables WHERE table_schema='public';"
+
+          echo ""
+          echo "Tables in schema:"
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -c \
+            "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename;"

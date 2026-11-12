@@ -1,0 +1,362 @@
+/* Topbar  */
+.topbar {
+  height: 50px;
+}
+
+/* Stepper  */
+.ux4g-stepper-done span.ux4g-stepper-head-icon {
+  background-image: none !important;
+  font-size: inherit;
+}
+
+.ux4g-stepper-done span.ux4g-stepper-head-icon span.ux4g-stepper-head-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.brief-toggle-btn .ux4g-btn:focus,
+.brief-toggle-btn .ux4g-btn:active,
+.brief-toggle-btn .ux4g-btn:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.ux4g-textarea .text-submit-btn:focus {
+  position: absolute;
+}
+
+/* Footer  */
+.draft-footer {
+  height: 68px;
+}
+
+.full-border {
+  margin-left: -1rem;
+  margin-right: -1rem;
+}
+
+/* .stepper-is-done span.ux4g-stepper-head-icon-active {
+    border-color: #128937 !important;
+    background-color: #128937 !important;
+} */
+
+/* Compliance page  */
+.compliance-sno {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+}
+/* Finalize Screen  */
+.final-check {
+  width: 56px;
+  height: 56px;
+}
+.finalize-file-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* For Upload File  */
+
+.ux4g-file-upload {
+  width: 100%;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  border: 3px dashed var(--ux4g-color-primary-600);
+  border-radius: 8px;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.ux4g-file-upload:hover {
+  border-color: var(--ux4g-border-neutral-strong);
+}
+
+.ux4g-file-upload-dragging {
+  border-style: solid;
+  border-color: var(--ux4g-focus-outline);
+}
+
+.ux4g-file-upload-error {
+  border-color: var(--ux4g-color-red-600);
+}
+
+.ux4g-file-upload-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ux4g-file-upload-files {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ux4g-file-upload-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.ux4g-file-upload-error-text {
+  color: var(--ux4g-text-status-error);
+}
+
+@media (max-width: 767px) {
+  .ux4g-file-upload {
+    min-height: 200px;
+    padding: 24px 16px;
+  }
+
+  .ux4g-file-upload-file {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+/* Upload Actions */
+.ux4g-file-upload-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* File status */
+.ux4g-file-upload-retry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ux4g-file-upload-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  padding: 0;
+}
+
+/* Success  */
+.ux4g-file-upload-file .ux4g-text-status-success {
+  flex-shrink: 0;
+}
+
+/* Remove */
+.ux4g-file-upload-remove {
+  min-width: 32px;
+  min-height: 32px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+}
+
+/* Mobile */
+@media (max-width: 767px) {
+  .ux4g-file-upload-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .ux4g-file-upload-actions .ux4g-btn {
+    width: 100%;
+  }
+}
+
+/* FOR AI Questionare CSS  */
+.ai-questionnaire {
+  width: 100%;
+  overflow: hidden;
+}
+
+.ai-questionnaire-body {
+  height: 500px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+.ai-questionnaire-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ai-questionnaire-body::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+}
+
+.ai-questionnaire-ai-avatar,
+.ai-questionnaire-user-avatar {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.ai-questionnaire-ai-avatar {
+  background-color: var(--ux4g-bg-tertiary-soft);
+}
+
+.ai-questionnaire-user-avatar {
+  background-color: var(--ux4g-bg-tertiary-soft);
+  color: var(--ux4g-text-primary);
+}
+
+.ai-questionnaire-input {
+  position: relative;
+  width: 100%;
+}
+
+.ai-questionnaire-input .ux4g-input-input {
+  width: 100%;
+  padding-right: 48px;
+}
+
+.ai-questionnaire-input .ux4g-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* FOR ACCORDIONS  */
+/* Key Reference Points Accordion */
+.key-reference-header {
+  border: 0;
+  border-bottom: 1px solid var(--ux4g-border-neutral-subtle);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.key-reference-header:hover {
+  color: var(--ux4g-text-primary);
+}
+
+.key-reference-header:focus-visible {
+  outline: 2px solid var(--ux4g-focus-outline);
+  outline-offset: 2px;
+}
+
+.key-reference-icon-open {
+  transform: rotate(180deg);
+}
+
+.key-reference-content {
+  display: grid;
+  grid-template-rows: 0fr;
+
+  overflow: hidden;
+
+  opacity: 0;
+
+  transition:
+    grid-template-rows 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.key-reference-content > div {
+  min-height: 0;
+}
+
+.key-reference-content-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+/* Parent Container  */
+.parent-container {
+  min-height: 100vh;
+}
+
+/* SideBar (APP LEVEl) */
+.app-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 210px;
+  height: 100vh;
+  z-index: 1000;
+}
+
+.logo-container {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.user-container {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: rgb(255, 255, 255, 0.08);
+}
+.sidebar-bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Main Content Pages */
+.main-content{
+  margin-left: 210px;
+  width: calc(100% - 210px);
+  min-height: 100vh;
+}
+.page-content {
+  height: calc(100vh - 49px);
+}
+
+/* Topbar  */
+.main-topbar{
+  height: 49px;
+  border-bottom: 1px solid #C6C6C6;
+}
+
+/* DASHBOARD (Overview Stats)  */
+.overview-stats{
+  border-top: .6px solid #EBEBEB;
+}
+
+/* AI Review Page  */
+.ai-review-container{
+  width: 750px;
+}
+.ai-review-container .ux4g-stepper-vertical-ld li {
+    min-height: 75px;
+}
+
+/* Audit Pop-over in Drafter  */
+.audit-pop-over{
+    top: 52px;
+    right: 10px;
+    width: 280px;
+    z-index: 9;
+    border: 1px solid #D9D9D9;
+    max-height: 70vh;
+}
+.user-avatar{
+  background-color: var(--ux4g-bg-primary-soft) !important;
+}
+.ai-avatar{
+  background-color: var(--ux4g-bg-info-soft) !important;
+}
+.system-avatar{
+  background-color: var(--ux4g-bg-success-soft) !important;
+}

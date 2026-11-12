@@ -1,0 +1,241 @@
+---
+# vLLM Production Environment Values
+# High-availability multi-replica setup for production inference
+
+global:
+  environment: prod
+  imageRegistry: ""
+
+models:
+  qwen3-32b:
+    enabled: true
+    replicaCount: 4
+    image:
+      repository: vllm/vllm-openai
+      tag: "v0.6.6"
+      pullPolicy: IfNotPresent
+    model:
+      name: Qwen/Qwen3-32B
+      downloadDir: /models
+      maxModelLen: 8192
+      tensorParallelSize: 4
+      gpuMemoryUtilization: 0.92
+      dtype: float16
+      quantization: null
+    resources:
+      requests:
+        cpu: "16"
+        memory: "128Gi"
+        nvidia.com/gpu: "4"
+      limits:
+        cpu: "32"
+        memory: "192Gi"
+        nvidia.com/gpu: "4"
+    nodeSelector:
+      node.kubernetes.io/instance-type: p4d.24xlarge
+      nvidia.com/gpu.product: NVIDIA-A100-SXM4-80GB
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      - key: inference-dedicated
+        operator: Equal
+        value: "true"
+        effect: NoSchedule
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                    - vllm-qwen3-32b
+            topologyKey: kubernetes.io/hostname
+    service:
+      type: ClusterIP
+      port: 8000
+    hpa:
+      enabled: true
+      minReplicas: 4
+      maxReplicas: 8
+      metrics:
+        - type: Pods
+          pods:
+            metric:
+              name: vllm_num_requests_running
+            target:
+              type: AverageValue
+              averageValue: "10"
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: 70
+    pdb:
+      enabled: true
+      minAvailable: 3
+    health:
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 180
+        periodSeconds: 30
+        timeoutSeconds: 10
+        failureThreshold: 5
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 120
+        periodSeconds: 15
+        timeoutSeconds: 10
+        failureThreshold: 3
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 60
+        periodSeconds: 10
+        failureThreshold: 30
+
+  mistral:
+    enabled: true
+    replicaCount: 2
+    image:
+      repository: vllm/vllm-openai
+      tag: "v0.6.6"
+      pullPolicy: IfNotPresent
+    model:
+      name: mistralai/Mistral-7B-Instruct-v0.3
+      downloadDir: /models
+      maxModelLen: 8192
+      tensorParallelSize: 1
+      gpuMemoryUtilization: 0.90
+      dtype: float16
+      quantization: null
+    resources:
+      requests:
+        cpu: "8"
+        memory: "32Gi"
+        nvidia.com/gpu: "1"
+      limits:
+        cpu: "16"
+        memory: "48Gi"
+        nvidia.com/gpu: "1"
+    nodeSelector:
+      node.kubernetes.io/instance-type: g5.4xlarge
+      nvidia.com/gpu.product: NVIDIA-A10G
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      - key: inference-dedicated
+        operator: Equal
+        value: "true"
+        effect: NoSchedule
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - vllm-mistral
+              topologyKey: kubernetes.io/hostname
+    service:
+      type: ClusterIP
+      port: 8000
+    hpa:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 6
+      metrics:
+        - type: Pods
+          pods:
+            metric:
+              name: vllm_num_requests_running
+            target:
+              type: AverageValue
+              averageValue: "15"
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: 70
+    pdb:
+      enabled: true
+      minAvailable: 1
+    health:
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 120
+        periodSeconds: 30
+        timeoutSeconds: 10
+        failureThreshold: 5
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 90
+        periodSeconds: 15
+        timeoutSeconds: 10
+        failureThreshold: 3
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        failureThreshold: 20
+
+persistence:
+  enabled: true
+  storageClass: io2-gpu
+  size: 500Gi
+  accessModes:
+    - ReadWriteOnce
+
+serviceAccount:
+  create: true
+  name: vllm-inference
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/meity-mlops-prod-vllm-sa
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8000"
+  prometheus.io/path: /metrics
+  cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+
+priorityClassName: gpu-high
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/component: vllm-inference
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL

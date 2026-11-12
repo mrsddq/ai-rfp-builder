@@ -1,0 +1,171 @@
+{{- if .Values.ingestion.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "rfpb-platform.fullname" . }}-ingestion-{{ now | date "20060102150405" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rfpb-platform.labels" . | nindent 4 }}
+    component: ingestion
+  annotations:
+    description: "One-shot data ingestion job for rulebooks and knowledge base"
+spec:
+  backoffLimit: {{ .Values.ingestion.job.backoffLimit }}
+  completions: {{ .Values.ingestion.job.completions }}
+  parallelism: {{ .Values.ingestion.job.parallelism }}
+  ttlSecondsAfterFinished: {{ .Values.ingestion.job.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "rfpb-platform.selectorLabels" . | nindent 8 }}
+        component: ingestion
+    spec:
+      {{- include "rfpb-platform.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "rfpb-platform.serviceAccountName" . }}
+      restartPolicy: Never
+      {{- if .Values.volumes.data.enabled }}
+      initContainers:
+      - name: prepare-data
+        image: busybox:1.35
+        command: ['sh', '-c', 'mkdir -p /srv/data/config /srv/data/corpus && echo "{}" > /srv/data/config/template_config.json && echo "col1,col2" > /srv/data/corpus/corpus_index.csv']
+        volumeMounts:
+        - name: data
+          mountPath: /srv/data
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      {{- end }}
+      containers:
+      - name: ingestion
+        image: "{{ .Values.image.registry }}/{{ .Values.ingestion.image.name }}:{{ .Values.ingestion.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        env:
+        # Common config
+        - name: ENV
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: ENV
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DEBUG
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LOG_LEVEL
+
+        # Database (ingestion writes to DB and vector stores)
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_NAME
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.secrets.appDb.name }}
+              key: {{ .Values.secrets.appDb.key }}
+
+        # Vector DB
+        - name: QDRANT_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: QDRANT_URL
+
+        # Search
+        - name: OPENSEARCH_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OPENSEARCH_URL
+
+        # Models (embedding during ingestion)
+        - name: OLLAMA_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OLLAMA_BASE_URL
+        - name: EMBEDDING_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: EMBEDDING_MODEL
+
+        # Config paths (ingestion reads corpus and template config)
+        - name: TEMPLATE_CONFIG_PATH
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: TEMPLATE_CONFIG_PATH
+        - name: CORPUS_INDEX_PATH
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: CORPUS_INDEX_PATH
+
+        # OCR (for document processing)
+        - name: OCR_PROVIDER
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OCR_PROVIDER
+        - name: OCR_MAX_PAGES
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OCR_MAX_PAGES
+
+        resources:
+          {{- toYaml .Values.ingestion.resources | nindent 10 }}
+
+        {{- if .Values.volumes.data.enabled }}
+        volumeMounts:
+        - name: data
+          mountPath: /srv/data
+        {{- end }}
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 1000
+
+      {{- if .Values.volumes.data.enabled }}
+      volumes:
+      - name: data
+        {{- if eq .Values.volumes.data.type "emptyDir" }}
+        emptyDir: {}
+        {{- else if eq .Values.volumes.data.type "configMap" }}
+        configMap:
+          name: {{ include "rfpb-platform.fullname" . }}-data
+        {{- end }}
+      {{- end }}
+
+{{- end }}

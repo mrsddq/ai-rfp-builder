@@ -1,0 +1,442 @@
+{
+	"aws": {
+		"regions": {
+			"us-east-1": {
+				"name": "N. Virginia",
+				"full_name": "US East (N. Virginia)",
+				"short_code": "nv",
+				"code": "us-east-1",
+				"public": true,
+				"zones": [
+					"us-east-1a",
+					"us-east-1b",
+					"us-east-1c",
+					"us-east-1d",
+					"us-east-1e",
+					"us-east-1f"
+				]
+			},
+			"us-east-2": {
+				"name": "Ohio",
+				"full_name": "US East (Ohio)",
+				"short_code": "oh",
+				"code": "us-east-2",
+				"public": true,
+				"zones": [
+					"us-east-2a",
+					"us-east-2b",
+					"us-east-2c"
+				]
+			},
+			"us-west-1": {
+				"name": "N. California",
+				"full_name": "US West (N. California)",
+				"short_code": "nc",
+				"code": "us-west-1",
+				"public": true,
+				"zone_limit": 2,
+				"zones": [
+					"us-west-1a",
+					"us-west-1b",
+					"us-west-1c"
+				]
+			},
+			"us-west-2": {
+				"name": "Oregon",
+				"full_name": "US West (Oregon)",
+				"short_code": "or",
+				"code": "us-west-2",
+				"public": true,
+				"zones": [
+					"us-west-2a",
+					"us-west-2b",
+					"us-west-2c",
+					"us-west-2d"
+				]
+			},
+			"ca-central-1": {
+				"name": "Canada",
+				"full_name": "Canada (Central)",
+				"short_code": "cc",
+				"code": "ca-central-1",
+				"public": true,
+				"zones": [
+					"ca-central-1a",
+					"ca-central-1b",
+					"ca-central-1c",
+					"ca-central-1d"
+				]
+			},
+			"eu-north-1": {
+				"name": "Stockholm",
+				"full_name": "EU (Stockholm)",
+				"short_code": "esh",
+				"code": "eu-north-1",
+				"public": true,
+				"zones": [
+					"eu-north-1a",
+					"eu-north-1b",
+					"eu-north-1c"
+				]
+			},
+			"eu-west-1": {
+				"name": "Ireland",
+				"full_name": "EU (Ireland)",
+				"short_code": "eir",
+				"code": "eu-west-1",
+				"public": true,
+				"zones": [
+					"eu-west-1a",
+					"eu-west-1b",
+					"eu-west-1c"
+				]
+			},
+			"eu-west-2": {
+				"name": "London",
+				"full_name": "EU (London)",
+				"short_code": "elo",
+				"code": "eu-west-2",
+				"public": true,
+				"zones": [
+					"eu-west-2a",
+					"eu-west-2b",
+					"eu-west-2c"
+				]
+			},
+			"eu-west-3": {
+				"name": "Paris",
+				"full_name": "EU (Paris)",
+				"short_code": "epa",
+				"code": "eu-west-3",
+				"public": true,
+				"zones": [
+					"eu-west-3a",
+					"eu-west-3b",
+					"eu-west-3c"
+				]
+			},
+			"eu-central-1": {
+				"name": "Frankfurt",
+				"full_name": "EU (Frankfurt)",
+				"short_code": "eff",
+				"code": "eu-central-1",
+				"public": true,
+				"zones": [
+					"eu-central-1a",
+					"eu-central-1b",
+					"eu-central-1c"
+				]
+			},
+			"eu-south-1": {
+				"name": "Milan",
+				"full_name": "EU (Milan)",
+				"short_code": "emi",
+				"code": "eu-south-1",
+				"public": true,
+				"zones": [
+					"eu-south-1a",
+					"eu-south-1b",
+					"eu-south-1c"
+				]
+			},
+			"af-south-1": {
+				"name": "Cape Town",
+				"full_name": "Africa (Cape Town)",
+				"short_code": "act",
+				"code": "af-south-1",
+				"public": true,
+				"zones": [
+					"af-south-1a",
+					"af-south-1b",
+					"af-south-1c"
+				]
+			},
+			"ap-northeast-1": {
+				"name": "Tokyo",
+				"full_name": "Asia Pacific (Tokyo)",
+				"short_code": "to",
+				"code": "ap-northeast-1",
+				"public": true,
+				"zone_limit": 3,
+				"zones": [
+					"ap-northeast-1a",
+					"ap-northeast-1b",
+					"ap-northeast-1c",
+					"ap-northeast-1d"
+				]
+			},
+			"ap-northeast-2": {
+				"name": "Seoul",
+				"full_name": "Asia Pacific (Seoul)",
+				"short_code": "sl",
+				"code": "ap-northeast-2",
+				"public": true,
+				"zones": [
+					"ap-northeast-2a",
+					"ap-northeast-2b",
+					"ap-northeast-2c",
+					"ap-northeast-2d"
+				]
+			},
+			"ap-northeast-3": {
+				"name": "Osaka",
+				"full_name": "Asia Pacific (Osaka-Local)",
+				"short_code": "oa",
+				"code": "ap-northeast-3",
+				"public": true,
+				"zones": [
+					"ap-northeast-3a",
+					"ap-northeast-3b",
+					"ap-northeast-3c"
+				]
+			},
+			"ap-southeast-1": {
+				"name": "Singapore",
+				"full_name": "Asia Pacific (Singapore)",
+				"short_code": "sg",
+				"code": "ap-southeast-1",
+				"public": true,
+				"zones": [
+					"ap-southeast-1a",
+					"ap-southeast-1b",
+					"ap-southeast-1c"
+				]
+			},
+			"ap-southeast-2": {
+				"name": "Sydney",
+				"full_name": "Asia Pacific (Sydney)",
+				"short_code": "sy",
+				"code": "ap-southeast-2",
+				"public": true,
+				"zones": [
+					"ap-southeast-2a",
+					"ap-southeast-2b",
+					"ap-southeast-2c"
+				]
+			},
+			"ap-southeast-3": {
+				"name": "Jakarta",
+				"full_name": "Asia Pacific (Jakarta)",
+				"code": "ap-southeast-3",
+				"short_code": "ja",
+				"public": true,
+				"zones": [
+					"ap-southeast-3a",
+					"ap-southeast-3b",
+					"ap-southeast-3c"
+				]
+			},
+			"ap-east-1": {
+				"name": "Hong Kong",
+				"full_name": "Asia Pacific (Hong Kong)",
+				"short_code": "hk",
+				"code": "ap-east-1",
+				"public": true,
+				"zones": [
+					"ap-east-1a",
+					"ap-east-1b",
+					"ap-east-1c"
+				]
+			},
+			"ap-south-1": {
+				"name": "Mumbai",
+				"full_name": "Asia Pacific (Mumbai)",
+				"short_code": "mum",
+				"code": "ap-south-1",
+				"public": true,
+				"zones": [
+					"ap-south-1a",
+					"ap-south-1b",
+					"ap-south-1c"
+				]
+			},
+			"ap-south-2": {
+				"name": "Hyderabad",
+				"full_name": "Asia Pacific (Hyderabad)",
+				"short_code": "hyd",
+				"code": "ap-south-2",
+				"public": true,
+				"zones": [
+					"ap-south-2a",
+					"ap-south-2b",
+					"ap-south-2c"
+				]
+			},
+			"sa-east-1": {
+				"name": "São Paulo",
+				"full_name": "South America (São Paulo)",
+				"short_code": "sp",
+				"code": "sa-east-1",
+				"public": true,
+				"zone_limit": 2,
+				"zones": [
+					"sa-east-1a",
+					"sa-east-1b",
+					"sa-east-1c"
+				]
+			},
+			"me-south-1": {
+				"name": "Bahrain",
+				"full_name": "Middle East (Bahrain)",
+				"short_code": "meb",
+				"code": "me-south-1",
+				"public": true,
+				"zones": [
+					"me-south-1a",
+					"me-south-1b",
+					"me-south-1c"
+				]
+			}
+		}
+	},
+	"gcp": {
+		"regions": {
+			"us-east1": {
+			  "name": "N. Virginia",
+			  "full_name": "US East (N. Virginia)",
+			  "code": "us-east1",
+			  "short_code": "nv",
+			  "zones": [
+				"us-east1-a",
+				"us-east1-b",
+				"us-east1-c",
+				"us-east1-d",
+				"us-east1-e",
+				"us-east1-f"
+			  ]
+			},
+			"us-central1": {
+			  "name": "Iowa",
+			  "full_name": "US Central (Iowa)",
+			  "code": "us-central1",
+			  "short_code": "iw",
+			  "zones": [
+				"us-central1-a",
+				"us-central1-b",
+				"us-central1-c",
+				"us-central1-f"
+			  ]
+			},
+			"us-west1": {
+			  "name": "Oregon",
+			  "full_name": "US West (Oregon)",
+			  "code": "us-west1",
+			  "short_code": "or",
+			  "zones": [
+				"us-west1-a",
+				"us-west1-b",
+				"us-west1-c"
+			  ]
+			},
+			"us-west2": {
+			  "name": "N. California",
+			  "full_name": "US West (N. California)",
+			  "code": "us-west2",
+			  "short_code": "nc",
+			  "zones": [
+				"us-west2-a",
+				"us-west2-b",
+				"us-west2-c"
+			  ]
+			},
+			"europe-west2": {
+			  "name": "London",
+			  "full_name": "Europe (London)",
+			  "code": "europe-west2",
+			  "short_code": "ln",
+			  "zones": [
+				"europe-west2-a",
+				"europe-west2-b",
+				"europe-west2-c"
+			  ]
+			},
+			"europe-west3": {
+			  "name": "Frankfurt",
+			  "full_name": "Europe (Frankfurt)",
+			  "code": "europe-west3",
+			  "short_code": "ff",
+			  "zones": [
+				"europe-west3-a",
+				"europe-west3-b",
+				"europe-west3-c"
+			  ]
+			},
+			"europe-west4": {
+				"name": "Netherlands",
+				"full_name": "Europe (Netherlands)",
+				"code": "europe-west4",
+				"short_code": "nl",
+				"zones": [
+				  "europe-west4-a",
+				  "europe-west4-b"
+				]
+			  },
+			"asia-east1": {
+			  "name": "Taiwan",
+			  "full_name": "Asia Pacific (Taiwan)",
+			  "code": "asia-east1",
+			  "short_code": "tw",
+			  "zones": [
+				"asia-east1-a",
+				"asia-east1-b",
+				"asia-east1-c"
+			  ]
+			},
+			"asia-southeast1": {
+			  "name": "Singapore",
+			  "full_name": "Asia Pacific (Singapore)",
+			  "code": "asia-southeast1",
+			  "short_code": "sg",
+
+			  "zones": [
+				"asia-southeast1-a",
+				"asia-southeast1-b",
+				"asia-southeast1-c"
+			  ]
+			},
+			"asia-south1": {
+				"name": "Mumbai",
+				"full_name": "Asia Pacific (Mumbai)",
+				"code": "asia-south1",
+				"short_code": "mi",
+				"zones": [
+				  "asia-south1-a",
+				  "asia-south1-b"
+				]
+			  },
+			"asia-northeast1": {
+			  "name": "Japan",
+			  "full_name": "Asia Pacific (Japan)",
+			  "code": "asia-northeast1",
+			  "short_code": "jp",
+
+			  "zones": [
+				"asia-northeast1-a",
+				"asia-northeast1-c"
+			  ]
+			},
+			"asia-northeast3": {
+			  "name": "Korea",
+			  "full_name": "Asia Pacific (Korea)",
+			  "code": "asia-northeast3",
+			  "short_code": "kr",
+
+			  "zones": [
+				"asia-northeast3-a",
+				"asia-northeast3-b"
+			  ]
+			},
+			"me-west1": {
+			  "name": "Israel",
+			  "full_name": "Middle East (Israel)",
+			  "code": "me-west1",
+			  "short_code": "kr",
+
+			  "zones": [
+				"me-west1-b",
+				"me-west1-c"
+			  ]
+			}
+		}
+	}
+}

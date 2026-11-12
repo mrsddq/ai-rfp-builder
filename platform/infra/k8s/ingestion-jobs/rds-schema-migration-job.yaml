@@ -1,0 +1,165 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rds-schema-migration
+  namespace: dev-data
+  labels:
+    app: rfpb-platform
+    component: data-migration
+spec:
+  backoffLimit: 2
+  completions: 1
+  parallelism: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: rfpb-platform
+        component: data-migration
+    spec:
+      serviceAccountName: seeding-rds
+      restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      initContainers:
+      - name: get-migration
+        image: amazon/aws-cli:latest
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsUser: 1000
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: AWS_REGION
+          value: ap-south-1
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: aws-credentials
+              key: access-key-id
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: aws-credentials
+              key: secret-access-key
+        - name: KB_BUNDLE_S3_PATH
+          value: s3://mum-s3-mlops-rfp-builder-dev/kb-bundle/kb-c6663dbc4f4f
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -x
+          echo "=== Downloading RDS Migration SQL ==="
+          mkdir -p /srv/migrations
+          aws s3 cp "$KB_BUNDLE_S3_PATH/migrations/upgrade-to-head.sql" /srv/migrations/ --region ap-south-1
+          if [ $? -eq 0 ]; then
+            echo "✅ Migration SQL downloaded"
+            ls -lah /srv/migrations/
+          else
+            echo "❌ Download failed"
+            exit 1
+          fi
+        volumeMounts:
+        - name: migrations
+          mountPath: /srv/migrations
+      containers:
+      - name: rds-migrate
+        image: postgres:16
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsUser: 1000
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: PGHOST
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: host
+        - name: PGPORT
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: port
+        - name: PGDATABASE
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: dbname
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: username
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: password
+        - name: PGSSLMODE
+          value: "require"
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          echo "=== RDS Schema Migration ==="
+          echo "Target: $PGHOST:$PGPORT/$PGDATABASE"
+
+          # Wait for DB connectivity
+          echo "Waiting for RDS connectivity..."
+          for i in {1..30}; do
+            if pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"; then
+              echo "✅ RDS is ready"
+              break
+            fi
+            echo "  Retry $i/30..."
+            sleep 2
+          done
+
+          echo "Applying migration..."
+          psql -v ON_ERROR_STOP=1 \
+            -h "$PGHOST" \
+            -p "$PGPORT" \
+            -U "$PGUSER" \
+            -d "$PGDATABASE" \
+            -f /srv/migrations/upgrade-to-head.sql
+
+          RESULT=$?
+          if [ $RESULT -eq 0 ]; then
+            echo "✅ Schema migration completed"
+
+            # Verify tables created
+            psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -c \
+              "SELECT COUNT(*) as table_count FROM information_schema.tables WHERE table_schema='public';"
+
+            echo "✅ RDS Schema Migration SUCCESS"
+            exit 0
+          else
+            echo "❌ Migration failed with exit code: $RESULT"
+            exit 1
+          fi
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        volumeMounts:
+        - name: migrations
+          mountPath: /srv/migrations
+          readOnly: true
+      volumes:
+      - name: migrations
+        emptyDir: {}

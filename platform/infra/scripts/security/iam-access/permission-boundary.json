@@ -1,0 +1,137 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowRegionalServices",
+      "Effect": "Allow",
+      "Action": [
+        "eks:*",
+        "ecr:*",
+        "s3:*",
+        "ec2:*",
+        "rds:*",
+        "es:*",
+        "logs:*",
+        "cloudwatch:*",
+        "secretsmanager:*",
+        "kms:*",
+        "ssm:*",
+        "ssmmessages:*",
+        "elasticloadbalancing:*",
+        "lambda:*",
+        "states:*",
+        "sqs:*",
+        "sns:*",
+        "elasticfilesystem:*",
+        "aps:*",
+        "grafana:*",
+        "codebuild:*",
+        "codepipeline:*",
+        "dynamodb:*",
+        "sts:*",
+        "autoscaling:*",
+        "application-autoscaling:*",
+        "bedrock:*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "AllowGlobalServices",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:*",
+        "ecr:GetAuthorizationToken",
+        "iam:AddRoleToInstanceProfile",
+        "iam:CreateInstanceProfile",
+        "iam:CreatePolicy",
+        "iam:CreateServiceLinkedRole",
+        "iam:DeleteInstanceProfile",
+        "iam:DeletePolicy",
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "iam:GetRole",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListInstanceProfiles",
+        "iam:ListInstanceProfilesForRole",
+        "iam:ListPolicies",
+        "iam:ListRoles",
+        "iam:ListRolePolicies",
+        "iam:PassRole",
+        "iam:RemoveRoleFromInstanceProfile",
+        "route53:*",
+        "s3:GetBucketLocation",
+        "s3:ListAllMyBuckets",
+        "sts:*",
+        "support:*",
+        "tag:*",
+        "waf:*",
+        "wafv2:*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "AllowMarketplaceForBedrockModelAccess",
+      "Effect": "Allow",
+      "Action": [
+        "aws-marketplace:Subscribe",
+        "aws-marketplace:Unsubscribe",
+        "aws-marketplace:ViewSubscriptions"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:CalledViaLast": "bedrock.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "DenyPrivilegeEscalation",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateUser",
+        "iam:CreateLoginProfile",
+        "iam:CreateAccessKey",
+        "iam:AttachUserPolicy",
+        "iam:PutUserPolicy",
+        "iam:AddUserToGroup",
+        "iam:UpdateLoginProfile",
+        "iam:DeactivateMFADevice",
+        "organizations:LeaveOrganization",
+        "organizations:DeleteOrganization",
+        "account:CloseAccount"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DenyBoundaryManipulation",
+      "Effect": "Deny",
+      "Action": [
+        "iam:DeleteRolePermissionsBoundary"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DenyDisablingSecurityTools",
+      "Effect": "Deny",
+      "Action": [
+        "guardduty:DeleteDetector",
+        "guardduty:DisableOrganizationAdminAccount",
+        "securityhub:DisableSecurityHub",
+        "config:DeleteConfigRule",
+        "config:StopConfigurationRecorder",
+        "cloudtrail:DeleteTrail",
+        "cloudtrail:StopLogging"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+# infrastructure-alerts.yaml - PrometheusRule for infrastructure alerts
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: infrastructure-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: infrastructure-alerts
+    app.kubernetes.io/component: alerting
+    app.kubernetes.io/part-of: mlops-platform
+    prometheus: kube-prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: infrastructure.nodes
+      rules:
+        - alert: NodeNotReady
+          expr: |
+            kube_node_status_condition{condition="Ready", status="true"} == 0
+          for: 5m
+          labels:
+            severity: critical
+            team: platform
+            service: kubernetes
+          annotations:
+            summary: "Node {{ $labels.node }} is not ready"
+            description: "Node {{ $labels.node }} has been in NotReady state for more than 5 minutes."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/node-not-ready"
+
+        - alert: NodeHighCPU
+          expr: |
+            (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) by (instance)) > 0.85
+          for: 15m
+          labels:
+            severity: warning
+            team: platform
+            service: kubernetes
+          annotations:
+            summary: "High CPU usage on {{ $labels.instance }}"
+            description: "CPU usage is {{ $value | humanizePercentage }} for 15+ minutes."
+
+        - alert: NodeHighMemory
+          expr: |
+            (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.90
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+            service: kubernetes
+          annotations:
+            summary: "High memory usage on {{ $labels.instance }}"
+            description: "Memory usage is {{ $value | humanizePercentage }}."
+
+    - name: infrastructure.storage
+      rules:
+        - alert: PVCUsageHigh
+          expr: |
+            (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.85
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+            service: storage
+          annotations:
+            summary: "PVC {{ $labels.persistentvolumeclaim }} usage > 85%"
+            description: "PVC {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }} is at {{ $value | humanizePercentage }} capacity."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/pvc-high-usage"
+
+        - alert: PVCUsageCritical
+          expr: |
+            (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.95
+          for: 5m
+          labels:
+            severity: critical
+            team: platform
+            service: storage
+          annotations:
+            summary: "PVC {{ $labels.persistentvolumeclaim }} usage > 95%"
+            description: "PVC {{ $labels.persistentvolumeclaim }} is nearly full. Immediate expansion required."
+
+    - name: infrastructure.pods
+      rules:
+        - alert: PodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total[1h]) > 5
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+            service: kubernetes
+          annotations:
+            summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is crash looping"
+            description: "Container {{ $labels.container }} in pod {{ $labels.pod }} restarted {{ $value }} times in the last hour."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/pod-crash-loop"
+
+        - alert: PodCrashLoopingCritical
+          expr: |
+            increase(kube_pod_container_status_restarts_total[30m]) > 10
+          for: 5m
+          labels:
+            severity: critical
+            team: platform
+            service: kubernetes
+          annotations:
+            summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} crash looping rapidly"
+            description: "Container {{ $labels.container }} restarted {{ $value }} times in 30 minutes."
+
+        - alert: PodNotReady
+          expr: |
+            kube_pod_status_ready{condition="true"} == 0
+          for: 15m
+          labels:
+            severity: warning
+            team: platform
+            service: kubernetes
+          annotations:
+            summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} not ready"
+            description: "Pod has been in non-ready state for more than 15 minutes."
+
+    - name: infrastructure.certificates
+      rules:
+        - alert: CertificateExpiryWarning
+          expr: |
+            (cert_manager_certificate_expiration_timestamp_seconds - time()) < (30 * 24 * 3600)
+          for: 1h
+          labels:
+            severity: warning
+            team: platform
+            service: certificates
+          annotations:
+            summary: "Certificate {{ $labels.name }} expires in < 30 days"
+            description: "Certificate {{ $labels.name }} in namespace {{ $labels.namespace }} expires in {{ $value | humanizeDuration }}."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/cert-expiry"
+
+        - alert: CertificateExpiryCritical
+          expr: |
+            (cert_manager_certificate_expiration_timestamp_seconds - time()) < (7 * 24 * 3600)
+          for: 30m
+          labels:
+            severity: critical
+            team: platform
+            service: certificates
+          annotations:
+            summary: "Certificate {{ $labels.name }} expires in < 7 days"
+            description: "Certificate {{ $labels.name }} expires in {{ $value | humanizeDuration }}. Renewal failed or pending."
+
+        - alert: CertificateRenewalFailed
+          expr: |
+            cert_manager_certificate_ready_status{condition="False"} == 1
+          for: 30m
+          labels:
+            severity: critical
+            team: platform
+            service: certificates
+          annotations:
+            summary: "Certificate {{ $labels.name }} renewal failed"
+            description: "cert-manager failed to renew certificate {{ $labels.name }} in {{ $labels.namespace }}."
+
+    - name: infrastructure.network
+      rules:
+        - alert: HighPodNetworkErrors
+          expr: |
+            sum(rate(node_network_receive_errs_total[5m])) by (instance) > 10
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+            service: network
+          annotations:
+            summary: "High network errors on {{ $labels.instance }}"
+            description: "Network receive errors at {{ $value }}/s."

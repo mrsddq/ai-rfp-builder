@@ -1,0 +1,82 @@
+{
+  "_note": "Developers must also be mapped in EKS Access Entries or aws-auth ConfigMap with appropriate Kubernetes RBAC bindings (e.g., namespace-scoped roles in 'development' and 'staging' namespaces).",
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "EKSListAccountLevel",
+      "Effect": "Allow",
+      "Action": [
+        "eks:ListClusters",
+        "eks:ListNodegroups",
+        "eks:ListFargateProfiles",
+        "eks:ListAddons"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": ["ap-south-1", "ap-south-2"]
+        }
+      }
+    },
+    {
+      "Sid": "EKSDescribeAndAccessScoped",
+      "Effect": "Allow",
+      "Action": [
+        "eks:DescribeCluster",
+        "eks:DescribeNodegroup",
+        "eks:DescribeFargateProfile",
+        "eks:DescribeAddon",
+        "eks:AccessKubernetesApi"
+      ],
+      "Resource": [
+        "arn:aws:eks:ap-south-1:*:cluster/negd-rfpb-*",
+        "arn:aws:eks:ap-south-2:*:cluster/negd-rfpb-*",
+        "arn:aws:eks:ap-south-1:*:nodegroup/negd-rfpb-*/*/*",
+        "arn:aws:eks:ap-south-2:*:nodegroup/negd-rfpb-*/*/*",
+        "arn:aws:eks:ap-south-1:*:fargateprofile/negd-rfpb-*/*/*",
+        "arn:aws:eks:ap-south-2:*:fargateprofile/negd-rfpb-*/*/*",
+        "arn:aws:eks:ap-south-1:*:addon/negd-rfpb-*/*/*",
+        "arn:aws:eks:ap-south-2:*:addon/negd-rfpb-*/*/*"
+      ]
+    },
+    {
+      "Sid": "STSForGetToken",
+      "Effect": "Allow",
+      "Action": "sts:GetCallerIdentity",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ECRAuthToken",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ECRReadProjectRepos",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:DescribeImages",
+        "ecr:DescribeRepositories",
+        "ecr:ListImages"
+      ],
+      "Resource": "arn:aws:ecr:ap-south-*:*:repository/negd-rfpb-*"
+    },
+    {
+      "Sid": "CloudWatchLogsForPodLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:GetLogEvents",
+        "logs:FilterLogEvents",
+        "logs:DescribeLogGroups",
+        "logs:DescribeLogStreams"
+      ],
+      "Resource": [
+        "arn:aws:logs:ap-south-*:*:log-group:/aws/eks/negd-*:*",
+        "arn:aws:logs:ap-south-*:*:log-group:/negd-rfpb/*:*"
+      ]
+    }
+  ]
+}

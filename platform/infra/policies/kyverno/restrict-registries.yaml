@@ -1,0 +1,99 @@
+# restrict-registries.yaml - Kyverno policy to allow only project ECR images
+#
+# NOT DEPLOYED on mum-k8s-rfp-builder-dev (verified 2026-09-17): Kyverno itself
+# isn't installed on this cluster (platform/vars/dev.tfvars' helm_releases map
+# deliberately omits the "kyverno" key present in base.tfvars -- confirmed live,
+# no ClusterPolicy CRD, no kyverno namespace/pods). So this file is present on
+# disk only; there is nothing to "relax" -- RFPB-196's Gemma4 (vllm/vllm-openai)
+# and the min-replicas job's kubectl image already pull from Docker Hub freely.
+# RFPB-196 follow-up: once those two images are mirrored to
+# <account>.dkr.ecr.ap-south-1.amazonaws.com/meity-mlops-*, deploy Kyverno
+# (platform helm_releases) with this policy in Enforce to close this gap.
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-image-registries
+  labels:
+    app.kubernetes.io/name: restrict-image-registries
+    app.kubernetes.io/component: policies
+    app.kubernetes.io/part-of: mlops-platform
+    app.kubernetes.io/managed-by: kyverno
+  annotations:
+    policies.kyverno.io/title: Restrict Image Registries
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Restricts container images to only those from the project's approved
+      Amazon ECR registries. This prevents unauthorized or potentially
+      malicious images from being deployed to the cluster.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: validate-image-registry
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+                - cert-manager
+          - clusterRoles:
+              - cluster-admin
+      validate:
+        message: >-
+          Images must be pulled from the approved ECR registry.
+          Image '{{ element.image }}' is not from an allowed registry.
+          Allowed: *.dkr.ecr.ap-south-1.amazonaws.com/meity-mlops-*
+        foreach:
+          - list: "request.object.spec.containers"
+            deny:
+              conditions:
+                all:
+                  - key: "{{ element.image }}"
+                    operator: NotEquals
+                    value: "*.dkr.ecr.ap-south-1.amazonaws.com/meity-mlops-*"
+                  # Allow specific system images
+                  - key: "{{ element.image }}"
+                    operator: NotEquals
+                    value: "public.ecr.aws/eks-distro/*"
+
+    - name: validate-init-container-registry
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+                - cert-manager
+      preconditions:
+        all:
+          - key: "{{ request.object.spec.initContainers[] | length(@) }}"
+            operator: GreaterThanOrEquals
+            value: 1
+      validate:
+        message: >-
+          Init container images must be from the approved ECR registry.
+        foreach:
+          - list: "request.object.spec.initContainers"
+            deny:
+              conditions:
+                all:
+                  - key: "{{ element.image }}"
+                    operator: NotEquals
+                    value: "*.dkr.ecr.ap-south-1.amazonaws.com/meity-mlops-*"
+                  - key: "{{ element.image }}"
+                    operator: NotEquals
+                    value: "public.ecr.aws/eks-distro/*"

@@ -1,0 +1,120 @@
+---
+# Alembic Schema Migration Job
+# Parameterized for any environment and image tag
+# Runs: alembic upgrade head
+# Namespace: dev (where API pods run)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rfpb-alembic-migration
+  namespace: dev
+  labels:
+    app: rfpb-platform
+    component: data-migration
+    entity: ai-solutions
+    project: rfp-builder
+    env: dev
+    managedBy: terraform
+spec:
+  backoffLimit: 3
+  completions: 1
+  parallelism: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: rfpb-platform
+        component: data-migration
+        entity: ai-solutions
+        project: rfp-builder
+        env: dev
+    spec:
+      restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+      - name: alembic-migrate
+        # Image SHA: 7a2dac5 (Phase 4 build)
+        image: 000000000000.dkr.ecr.ap-south-1.amazonaws.com/mum-ecr-api-rfp-builder-dev:7a2dac5
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsUser: 10001
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        # Database credentials from app-db-credentials secret
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: app-db-credentials
+              key: DATABASE_URL
+        # Environment config from API ConfigMap
+        - name: ENV
+          valueFrom:
+            configMapKeyRef:
+              name: rfpb-platform-apps-config
+              key: ENV
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: rfpb-platform-apps-config
+              key: DEBUG
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: rfpb-platform-apps-config
+              key: LOG_LEVEL
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          echo "=== Alembic Schema Migration (RFPB-216) ==="
+          echo "Image: mum-ecr-api-rfp-builder-dev:7a2dac5"
+          echo "Environment: $ENV"
+
+          if [ -z "$DATABASE_URL" ]; then
+            echo "❌ ERROR: DATABASE_URL not set in app-db-credentials secret"
+            exit 1
+          fi
+
+          # Sanitize DATABASE_URL for logging
+          DB_URL_LOG=$(echo "$DATABASE_URL" | sed 's/:[^:]*@/:*****@/' | sed 's/\?.*$//')
+          echo "Database: $DB_URL_LOG"
+          echo ""
+
+          # Check current schema version
+          echo "Checking current schema version..."
+          python -m alembic current || true
+          echo ""
+
+          echo "Applying migrations to head..."
+          python -m alembic upgrade head
+          RESULT=$?
+
+          if [ $RESULT -eq 0 ]; then
+            echo ""
+            echo "Verifying migration completed..."
+            python -m alembic current
+            echo ""
+            echo "✅ Schema migration SUCCESS"
+            exit 0
+          else
+            echo ""
+            echo "❌ Schema migration FAILED (exit: $RESULT)"
+            exit 1
+          fi
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 1Gi
