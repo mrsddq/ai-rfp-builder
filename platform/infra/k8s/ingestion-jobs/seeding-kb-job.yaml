@@ -1,0 +1,175 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rfpb-ingestion-seed
+  namespace: dev-data
+  labels:
+    app: rfpb-platform
+    component: ingestion
+    job-type: kb-seeding
+    entity: ai-solutions
+    project: rfp-builder
+    env: dev
+    managedBy: terraform
+  annotations:
+    description: "Knowledge Base (KB) seeding job - loads corpus, rulebooks, and embeddings into PostgreSQL, Qdrant, and OpenSearch"
+spec:
+  backoffLimit: 2
+  completions: 1
+  parallelism: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: rfpb-platform
+        component: ingestion
+        entity: ai-solutions
+        project: rfp-builder
+        env: dev
+    spec:
+      serviceAccountName: seeding-rds
+      restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      initContainers:
+      - name: download-kb
+        image: amazon/aws-cli:latest
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsUser: 1000
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: AWS_REGION
+          value: ap-south-1
+        - name: KB_BUNDLE_S3_PATH
+          value: s3://mum-s3-mlops-rfp-builder-dev/kb-bundle/kb-c6663dbc4f4f
+        command:
+        - /bin/sh
+        - -c
+        - |
+          echo "Downloading KB bundle from S3..."
+          aws s3 cp "$KB_BUNDLE_S3_PATH" /srv/kb-bundle/ --recursive --region ap-south-1
+          echo "KB bundle downloaded successfully"
+          ls -la /srv/kb-bundle/
+        volumeMounts:
+        - name: kb-data
+          mountPath: /srv/kb-bundle
+      containers:
+      - name: ingestion
+        image: 000000000000.dkr.ecr.ap-south-1.amazonaws.com/mum-ecr-ingestion-rfp-builder-dev:latest
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsUser: 1000
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        # Common config
+        - name: ENV
+          value: "dev"
+        - name: DEBUG
+          value: "false"
+        - name: LOG_LEVEL
+          value: "info"
+        # Database access
+        - name: DB_HOST
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: host
+        - name: DB_PORT
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: port
+        - name: DB_NAME
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: dbname
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: username
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: password
+        # Vector DB (Qdrant)
+        - name: QDRANT_URL
+          value: "http://qdrant.dev-vector-db.svc.cluster.local:6333"
+        # Search (OpenSearch)
+        - name: OPENSEARCH_URL
+          value: "https://opensearch-service.dev-search.svc.cluster.local:9200"
+        - name: OPENSEARCH_VERIFY_CERTS
+          value: "false"
+        # Embedding model (Ollama)
+        - name: OLLAMA_BASE_URL
+          value: "http://ollama-cpu.dev-ai-inference.svc.cluster.local:11434"
+        - name: EMBEDDING_MODEL
+          value: "bge-m3"
+        # Ingestion paths
+        - name: CORPUS_INDEX_PATH
+          value: "/srv/kb-bundle/MANIFEST.json"
+        - name: TEMPLATE_CONFIG_PATH
+          value: "/srv/kb-bundle/MANIFEST.json"
+        # OCR settings
+        - name: OCR_PROVIDER
+          value: "tesseract"
+        - name: OCR_MAX_PAGES
+          value: "50"
+        - name: INGEST_BATCH_SIZE
+          value: "100"
+        - name: INGEST_WORKERS
+          value: "4"
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            cpu: 2000m
+            memory: 4Gi
+        volumeMounts:
+        - name: kb-data
+          mountPath: /srv/kb-bundle
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - test -f /tmp/ingestion.pid
+          initialDelaySeconds: 30
+          periodSeconds: 60
+          failureThreshold: 5
+      volumes:
+      - name: kb-data
+        emptyDir: {}
+      - name: tmp
+        emptyDir: {}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: component
+                  operator: In
+                  values:
+                  - ingestion
+              topologyKey: kubernetes.io/hostname

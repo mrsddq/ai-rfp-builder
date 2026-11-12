@@ -1,0 +1,19 @@
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: batch-low
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/priority-tier: low
+  annotations:
+    platform.meity.gov.in/description: "Low-priority batch jobs - training, fine-tuning, data processing"
+value: 100000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: >-
+  Low-priority class for batch workloads including model training,
+  fine-tuning jobs, data preprocessing pipelines, and offline evaluation.
+  These pods can be preempted by inference and platform workloads when
+  resources are constrained, enabling cost-efficient spot instance usage.

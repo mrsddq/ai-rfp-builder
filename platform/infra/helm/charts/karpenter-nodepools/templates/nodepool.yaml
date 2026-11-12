@@ -1,0 +1,58 @@
+{{- range $name, $np := .Values.nodePools }}
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "karpenter-nodepools.labels" $ | nindent 4 }}
+spec:
+  {{- with $np.weight }}
+  weight: {{ . }}
+  {{- end }}
+  template:
+    metadata:
+      {{- with $np.labels }}
+      labels:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $np.annotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: {{ $np.nodeClass | quote }}
+      requirements:
+        {{- required (printf "nodePools.%s.requirements is required by the CRD" $name) $np.requirements | toYaml | nindent 8 }}
+      {{- with $np.taints }}
+      taints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $np.startupTaints }}
+      startupTaints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $np.expireAfter }}
+      expireAfter: {{ . | quote }}
+      {{- end }}
+      {{- with $np.terminationGracePeriod }}
+      terminationGracePeriod: {{ . | quote }}
+      {{- end }}
+  {{- with $np.limits }}
+  limits:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  disruption:
+    consolidationPolicy: {{ $np.consolidationPolicy | default "WhenEmptyOrUnderutilized" }}
+    # ALWAYS emitted. consolidateAfter is CRD-required and has no property-level default; the
+    # only default is on the parent `disruption` object, which never fires because this template
+    # emits `disruption:` unconditionally. See the README for the structural-schema explanation.
+    consolidateAfter: {{ $np.consolidateAfter | default "0s" | quote }}
+    {{- with $np.budgets }}
+    budgets:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}

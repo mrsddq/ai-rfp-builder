@@ -1,0 +1,373 @@
+# Default values for rfpb-platform chart
+# This is a YAML-formatted file declaring variables to be passed into Helm templates
+# Override these with --values or --set when deploying to different environments
+
+# Helm chart configuration
+nameOverride: ""
+fullnameOverride: ""
+
+# Cluster configuration
+clusterName: negd-dev
+environment: dev
+
+# Common labels applied to all resources
+commonLabels:
+  entity: ai-solutions
+  project: rfp-builder
+  managedBy: terraform
+
+# Image registry and pull policy
+image:
+  registry: "000000000000.dkr.ecr.ap-south-1.amazonaws.com"
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+# External service endpoints (in-cluster DNS for dev; AWS endpoints for prod)
+externals:
+  postgres:
+    host: postgres.data.svc.cluster.local
+    port: 5432
+    database: rfpb
+  qdrant:
+    host: qdrant.dev-vector-db.svc.cluster.local
+    port: 6333
+  opensearch:
+    host: opensearch.dev-search.svc.cluster.local
+    port: 9200
+  redis:
+    host: valkey.dev-data.svc.cluster.local
+    port: 6379
+  ollama:
+    host: ollama-cpu.dev-ai-inference.svc.cluster.local
+    port: 11434
+
+# Secrets mounting
+secrets:
+  appJwt:
+    name: app-jwt-secret
+    key: JWT_SECRET
+    # ExternalSecret copies this key as-is from the app-jwt-secret Secrets Manager
+    # JSON (no template block) -- see terraform/projects/services/app-secrets.tf.
+  appDb:
+    name: app-db-credentials
+    key: DATABASE_URL
+    # ExternalSecret templates this single DATABASE_URL key from the RDS app-user
+    # secret (terraform/projects/services/app-secrets.tf) via the External Secrets Operator.
+
+# KB Bundle download and extraction (init container)
+kbBundle:
+  enabled: true
+  bucket: "mum-s3-mlops-rfp-builder-dev"
+  env: "dev"
+  path: "kb-bundle/"
+  zipFile: "negd-rfpb-data.zip"
+
+# Configuration sourced from docker-compose .env
+config:
+  env: development
+  debug: "false"
+  logLevel: INFO
+
+  # Database
+  dbPoolSize: "5"
+  dbMaxOverflow: "5"
+  dbEcho: "false"
+  auditStore: postgres
+
+  # Stores
+  qdrantUrl: http://qdrant.dev-vector-db.svc.cluster.local:6333
+  opensearchUrl: http://opensearch.dev-search.svc.cluster.local:9200
+  redisUrl: redis://valkey.dev-data.svc.cluster.local:6379/0
+
+  # Model serving (local: Ollama; prod: vLLM)
+  llmBaseUrl: http://gemma4-26b-predictor.dev-ai-inference.svc.cluster.local/v1
+  llmModel: gemma4-26b
+  llmApiKey: ""
+  ollamaBaseUrl: http://ollama-cpu.dev-ai-inference.svc.cluster.local:11434
+  ollamaEmbeddingUrl: http://ollama-cpu.dev-ai-inference.svc.cluster.local:11434
+  ollamaModel: bge-m3
+  ollamaTimeout: "120"
+  embeddingModel: bge-m3
+  rerankerModel: "BAAI/bge-reranker-v2-m3"
+
+  # Retrieval
+  retrievalDenseTopK: "20"
+  retrievalSparseTopK: "20"
+  retrievalFuseTo: "40"
+  retrievalRerankTo: "5"
+  retrievalMinScore: "0.55"
+  retrievalMode: hybrid
+
+  # Temperature (deterministic for extraction)
+  temperatureDrafting: "0.2"
+  temperatureExtraction: "0.0"
+
+  # Auth
+  jwtAlgorithm: HS256
+  accessTokenMinutes: "480"
+  authMode: local
+  authEnabled: "true"
+  tenantId: negd
+
+  # OCR
+  ocrProvider: ekatra
+  ocrMaxPages: "40"
+  ocrEnabled: "true"
+
+  # Readiness
+  readinessTimeoutSeconds: "2.0"
+
+  # Paths (will be set per-service)
+  templateConfigPath: /srv/data/config/template_config.json
+  corpusIndexPath: /srv/data/corpus/corpus_index.csv
+
+# Service: api
+api:
+  enabled: true
+  replicaCount: 1
+  image:
+    name: mum-ecr-api-rfp-builder-dev
+    tag: 7a2dac5
+  port: 8080
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  probes:
+    liveness:
+      enabled: true
+      path: /health
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      enabled: true
+      path: /health
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 2
+
+# Service: extraction
+extraction:
+  enabled: true
+  replicaCount: 1
+  image:
+    name: mum-ecr-extraction-rfp-builder-dev
+    tag: 7a2dac5
+  port: 8081
+  service:
+    type: ClusterIP
+    port: 8081
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  probes:
+    liveness:
+      enabled: true
+      path: /health
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      enabled: true
+      path: /health
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 2
+
+# Service: retrieval
+retrieval:
+  enabled: true
+  replicaCount: 1
+  image:
+    name: mum-ecr-retrieval-rfp-builder-dev
+    tag: 7a2dac5
+  port: 8082
+  service:
+    type: ClusterIP
+    port: 8082
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  probes:
+    liveness:
+      enabled: true
+      path: /health
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      enabled: true
+      path: /health
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 2
+
+# Service: web (frontend)
+web:
+  enabled: true
+  replicaCount: 1
+  image:
+    name: mum-ecr-web-rfp-builder-dev
+    tag: 7a2dac5
+  # Container listens on 8080: nginx-unprivileged (non-root, RFPB-177) cannot bind port 80
+  # (Pod Security Admission drops CAP_NET_BIND_SERVICE). Service still exposes 80 externally
+  # and targets the named "http" port, which now resolves to 8080.
+  port: 8080
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+  probes:
+    liveness:
+      enabled: true
+      path: /
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      enabled: true
+      path: /
+      initialDelaySeconds: 5
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 2
+
+# Job: ingestion (one-shot batch data ingestion)
+# Shape: Job (one-shot) - runs once when triggered, completes and stays in history
+# Alternative would be CronJob if periodic re-ingestion is needed (Phase 2 decision)
+ingestion:
+  enabled: true
+  image:
+    name: mum-ecr-ingestion-rfp-builder-dev
+    tag: 7a2dac5
+  # Job-specific config
+  job:
+    backoffLimit: 1
+    completions: 1
+    parallelism: 1
+    ttlSecondsAfterFinished: 86400  # Keep completed job in history for 24 hours
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1024Mi
+  # To run this job post-deployment:
+  # kubectl create job --from=cronjob/rfpb-ingestion rfpb-ingestion-manual-<timestamp>
+  # Or use: kubectl delete job rfpb-ingestion && kubectl create -f <ingestion-job-yaml>
+
+# Scaling policy for dev environment
+# In dev: allow scale-to-0 after 11pm IST (17:30 UTC), scale-up at 6am IST (00:30 UTC)
+autoscaling:
+  enabled: false  # Disabled by default; enable with KEDA CronHPA for prod
+  type: keda-cronhpa  # or "hpa" for metrics-based scaling
+  # KEDA CronHPA scales to 0 outside business hours
+  cronHPA:
+    scaleUpSchedule: "30 0 * * *"  # 6am IST = 00:30 UTC daily
+    scaleDownSchedule: "30 17 * * *"  # 11pm IST = 17:30 UTC daily
+    minReplicas: 0
+    maxReplicas: 1
+
+# Ingress is handled by APISIX gateway (not this chart)
+# This chart only deploys Services; routing is configured at gateway layer
+
+# Volumes
+volumes:
+  data:
+    enabled: false
+    # In dev: configMap or emptyDir
+    # In prod: EBS or EFS
+    type: emptyDir
+
+# Node affinity (GPU services in different node pools)
+affinity:
+  inference:
+    nodeSelector:
+      workload: inference
+    taints:
+      - key: nvidia.com/gpu
+        operator: Equal
+        value: "present"
+        effect: NoSchedule
+
+# Service account configuration
+serviceAccount:
+  create: true
+  name: rfpb-platform
+  annotations:
+    eks.amazonaws.com/role-arn: ""  # Set to IRSA role ARN for AWS access if needed
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: nginx
+  domain: ""  # Set via Terraform or helm --set ingress.domain
+  mergeableType: ""  # Set to "minion" for NGINX Mergeable Ingress pattern (when master exists at a different namespace)
+  annotations:
+    # NOTE: rewrite-target: / was stripping /ui/ paths. Removed since web service serves from /ui/ natively.
+    # nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+  paths:
+    - path: /api/
+      service: api
+      port: 8080
+    - path: /assets/
+      service: web
+      port: 80
+    - path: /
+      service: web
+      port: 80
+
+# Job: RDS migration (one-shot SQL migration)
+rdsMigration:
+  enabled: true
+  s3SqlPath: s3://mum-s3-mlops-rfp-builder-dev/kb-bundle/kb-e9715442c5d9/migrations/upgrade-to-head.sql
+  postgresImage: postgres:16-alpine
+  job:
+    backoffLimit: 1
+    completions: 1
+    parallelism: 1
+    ttlSecondsAfterFinished: 86400
+  initResources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

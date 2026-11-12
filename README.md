@@ -2,6 +2,21 @@
 
 A local-first, English/Hindi buyer-side RFP drafting app. It turns item requirements and reviewed source documents into an editable procurement draft, then exports the approved version as DOCX or a browser-printable PDF.
 
+## Repository map
+
+| Path | Purpose and status |
+| --- | --- |
+| Root Flask app | Runnable local prototype with reviewed requirements, approval checks, and export. |
+| [platform/apps/web](platform/apps/web) | Recovered React eight-stage UI; contains demonstration content. |
+| [platform/services/api](platform/services/api) | Recovered FastAPI/PostgreSQL service; AI suggestions are mocked. |
+| [platform/infra](platform/infra) | Partial Terraform, Kubernetes, Helm, Jenkins and operations source; reference only. |
+| [Platform source and gaps](platform/README.md) | Recovery provenance, component maturity, and validation boundaries. |
+| [Senior engineering guide](docs/interview/DevOps_MLOps_End_to_End_Interview_Guide.md) | 36 conceptual answers, 12 STAR scenarios, four senior design answers, SWOT, SMART, and labs. |
+| [Architecture and decisions](docs/ARCHITECTURE.md) | Intended data flow, release contract, tradeoffs, and environment ownership. |
+| [Operations and recovery](docs/OPERATIONS.md) | Promotion gates, observability, incident diagnosis, and restore acceptance. |
+
+The root prototype and recovered platform snapshot are separate implementations. The supplied archive is truncated; this repository does not contain the complete consolidated platform or demonstrate a production deployment. Start with the root app for a working local workflow.
+
 ## Workflow
 
 For the proposed eight-stage AI product architecture, recalled tool roles, and Local → Dev1 → Dev → UAT → Production handoff, see [Product workflow / उत्पाद कार्यप्रवाह](docs/WORKFLOW.md). That document separates the intended system from what this local MVP implements.

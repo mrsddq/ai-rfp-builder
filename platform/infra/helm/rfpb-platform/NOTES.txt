@@ -1,0 +1,188 @@
+================================================================================
+NeGD RFP Builder Platform Helm Chart
+================================================================================
+
+Chart: rfpb-platform
+Version: 1.0.0
+Services: api, extraction, retrieval, web (Deployments) + ingestion (Job)
+
+================================================================================
+DEPLOYMENT CHECKLIST
+================================================================================
+
+Prerequisites:
+- Cluster namespace exists: kubectl get ns {{ .Values.namespace }}
+- External Secrets Operator synced these secrets from AWS Secrets Manager:
+  - app-jwt-secret (key: jwt-secret)
+  - app-db-credentials (keys: username, password)
+- Backend services deployed:
+  - PostgreSQL (postgres.data.svc.cluster.local:5432)
+  - Qdrant (qdrant.dev-vector-db.svc.cluster.local:6333)
+  - OpenSearch (opensearch.dev-search.svc.cluster.local:9200)
+  - Valkey (valkey.dev-data.svc.cluster.local:6379)
+  - Ollama (ollama-cpu.dev-ai-inference.svc.cluster.local:11434)
+
+Installation:
+  helm install rfpb-platform . -f values.yaml -f values-{{ .Values.environment }}.yaml -n {{ .Values.namespace }}
+
+Upgrade:
+  helm upgrade rfpb-platform . -f values.yaml -f values-{{ .Values.environment }}.yaml -n {{ .Values.namespace }}
+
+Dry-run:
+  helm install rfpb-platform . -f values.yaml -f values-{{ .Values.environment }}.yaml -n {{ .Values.namespace }} --dry-run --debug
+
+================================================================================
+SERVICE ENDPOINTS (in-cluster)
+================================================================================
+
+API Server:
+  {{ include "rfpb-platform.fullname" . }}-api.{{ .Values.namespace }}.svc.cluster.local:{{ .Values.api.service.port }}
+
+Extraction Service:
+  {{ include "rfpb-platform.fullname" . }}-extraction.{{ .Values.namespace }}.svc.cluster.local:{{ .Values.extraction.service.port }}
+
+Retrieval Service:
+  {{ include "rfpb-platform.fullname" . }}-retrieval.{{ .Values.namespace }}.svc.cluster.local:{{ .Values.retrieval.service.port }}
+
+Web Frontend:
+  {{ include "rfpb-platform.fullname" . }}-web.{{ .Values.namespace }}.svc.cluster.local:{{ .Values.web.service.port }}
+
+================================================================================
+INGESTION (JOB)
+================================================================================
+
+Shape: Kubernetes Job (one-shot batch processor)
+
+Decision Rationale:
+- Ingestion is a CLI tool (python -m app.index_rules), not a long-running server
+- Should run once post-deployment to load rulebooks and populate knowledge base
+- Job provides:
+  * Automatic retry on failure (backoffLimit: 1)
+  * Completion tracking (stays in history for 24h via ttlSecondsAfterFinished)
+  * Pod logs captured for audit
+- Not CronJob because initial ingestion is on-demand, not periodic
+  (Phase 2 can add CronJob if periodic re-ingestion needed)
+
+Manual Job Execution:
+After deployment, run ingestion manually if not configured as post-install hook:
+  kubectl delete job -n {{ .Values.namespace }} release-name-ingestion-*
+  kubectl create -f ingestion-job.yaml
+
+Or using kubectl create:
+  kubectl create job -n {{ .Values.namespace }} rfpb-ingestion-manual-$(date +%s) \
+    --from=job/rfpb-platform-release-name-ingestion
+
+Check job status:
+  kubectl get jobs -n {{ .Values.namespace }} -l component=ingestion
+  kubectl logs -n {{ .Values.namespace }} -l component=ingestion --all-containers=true
+
+================================================================================
+AUTOSCALING (DEV ENVIRONMENT)
+================================================================================
+
+Approach: KEDA CronScaler (enabled by setting autoscaling.enabled=true)
+
+Recommended Configuration (scale to 0 after hours):
+  autoscaling:
+    enabled: true
+    type: keda-cronhpa
+    cronHPA:
+      scaleUpSchedule: "30 0 * * *"     # 6am IST = 00:30 UTC daily
+      scaleDownSchedule: "30 17 * * *"  # 11pm IST = 17:30 UTC daily
+      minReplicas: 0
+      maxReplicas: 1
+
+Installation (requires KEDA):
+  helm repo add kedacore https://kedacore.github.io/charts
+  helm install keda kedacore/keda --namespace keda --create-namespace
+
+Then enable via values-dev.yaml or:
+  helm upgrade rfpb-platform . --set autoscaling.enabled=true \
+    --set autoscaling.type=keda-cronhpa
+
+Alternative (Manual): Use kubectl to pause/resume Deployments:
+  kubectl scale deployment/release-name-api -n {{ .Values.namespace }} --replicas=0
+  kubectl scale deployment/release-name-api -n {{ .Values.namespace }} --replicas=1
+
+Note: Web frontend (nginx) can stay at 1 replica (minimal cost) or also scale to 0.
+
+================================================================================
+ENVIRONMENT VARIABLES
+================================================================================
+
+All environment variables are sourced from:
+1. ConfigMap ({{ include "rfpb-platform.fullname" . }}-config) for non-sensitive config
+2. Secrets (app-jwt-secret, app-db-credentials) for sensitive data
+
+See values.yaml [config] section for all available variables.
+
+To override individual values:
+  helm install rfpb-platform . \
+    --set config.llmModel=mistral-7b \
+    --set config.retrievalMode=lexical
+
+================================================================================
+PROBES AND HEALTHCHECKS
+================================================================================
+
+Each service has liveness and readiness probes enabled by default:
+- Liveness: Detects stuck pods, triggers restart if /health fails
+- Readiness: Removes pods from load balancing if /ready returns 503
+
+Probe endpoints per service:
+  - api: /health, /ready
+  - extraction: /health, /ready
+  - retrieval: /health, /ready
+  - web: / (nginx)
+
+Adjust probe timings in values.yaml [<service>.probes] if needed.
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+Check pod status:
+  kubectl get pods -n {{ .Values.namespace }} -l app.kubernetes.io/instance=release-name
+
+View logs:
+  kubectl logs -n {{ .Values.namespace }} deployment/release-name-api
+  kubectl logs -n {{ .Values.namespace }} deployment/release-name-extraction
+  kubectl logs -n {{ .Values.namespace }} deployment/release-name-retrieval
+  kubectl logs -n {{ .Values.namespace }} deployment/release-name-web
+
+Describe pod:
+  kubectl describe pod -n {{ .Values.namespace }} <pod-name>
+
+Check service endpoints:
+  kubectl get endpoints -n {{ .Values.namespace }}
+
+Port-forward for local testing:
+  kubectl port-forward -n {{ .Values.namespace }} service/release-name-api 8080:8080
+
+================================================================================
+SECURITY NOTES
+================================================================================
+
+- All containers run as non-root (uid: 1000, gid: 1000, except web: 101)
+- No privileged escalation allowed
+- Read-only root filesystem recommended (not set, add if needed)
+- Secrets never logged (JWT_SECRET, DB_PASSWORD)
+- ECR image registry used; pull secrets configured if needed
+- NetworkPolicies should be applied separately for isolation
+
+================================================================================
+NEXT STEPS
+================================================================================
+
+Phase 2 Tasks:
+1. Implement HPA (Horizontal Pod Autoscaler) for production load spikes
+2. Add CronJob for periodic ingestion if needed
+3. Configure APISIX ingress routing (gateway layer, not this chart)
+4. Set up monitoring dashboards (Grafana)
+5. Add persistent volumes for data/ if multi-replica deployments needed
+6. Implement circuit breaker and retry logic for inter-service calls
+7. Document deployment runbook
+
+See ../RFPB-216-PHASE-2.md for details.
+
+================================================================================

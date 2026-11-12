@@ -1,0 +1,122 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyNonAllowedRegions",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "sts:*",
+        "route53:*",
+        "route53domains:*",
+        "cloudfront:*",
+        "waf:*",
+        "wafv2:*",
+        "waf-regional:*",
+        "organizations:*",
+        "support:*",
+        "trustedadvisor:*",
+        "health:*",
+        "budgets:*",
+        "ce:*",
+        "cur:*",
+        "account:*",
+        "billing:*",
+        "s3:GetBucketLocation",
+        "s3:ListAllMyBuckets",
+        "ecr:GetAuthorizationToken",
+        "globalaccelerator:*",
+        "tag:*",
+        "access-analyzer:*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": [
+            "ap-south-1",
+            "ap-south-2",
+            "us-east-1"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "DenyCreateWithoutEntityTag",
+      "Effect": "Deny",
+      "Action": [
+        "ec2:RunInstances",
+        "ec2:CreateVolume",
+        "ec2:CreateSecurityGroup",
+        "eks:CreateCluster",
+        "eks:CreateNodegroup",
+        "rds:CreateDBInstance",
+        "rds:CreateDBCluster",
+        "s3:CreateBucket",
+        "lambda:CreateFunction",
+        "secretsmanager:CreateSecret",
+        "sqs:CreateQueue",
+        "sns:CreateTopic",
+        "es:CreateDomain",
+        "elasticfilesystem:CreateFileSystem"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/entity": "true"
+        }
+      }
+    },
+    {
+      "Sid": "DenyCreateWithoutProjectTag",
+      "Effect": "Deny",
+      "Action": [
+        "ec2:RunInstances",
+        "ec2:CreateVolume",
+        "ec2:CreateSecurityGroup",
+        "eks:CreateCluster",
+        "eks:CreateNodegroup",
+        "rds:CreateDBInstance",
+        "rds:CreateDBCluster",
+        "s3:CreateBucket",
+        "lambda:CreateFunction",
+        "secretsmanager:CreateSecret",
+        "sqs:CreateQueue",
+        "sns:CreateTopic",
+        "es:CreateDomain",
+        "elasticfilesystem:CreateFileSystem"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Null": {
+          "aws:RequestTag/project": "true"
+        }
+      }
+    },
+    {
+      "Sid": "DenyIAMUserCreationAndEscalation",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateUser",
+        "iam:CreateLoginProfile",
+        "iam:CreateAccessKey",
+        "iam:AttachUserPolicy",
+        "iam:PutUserPolicy"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DenyRoleCreationWithoutBoundary",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateRole",
+        "iam:AttachRolePolicy"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotLike": {
+          "iam:PermissionsBoundary": "arn:aws:iam::*:policy/aisol-negd-rfpb-permission-boundary"
+        }
+      }
+    }
+  ]
+}

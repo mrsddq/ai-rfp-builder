@@ -1,6 +1,6 @@
 # AI RFP Builder: product workflow / उत्पाद कार्यप्रवाह
 
-This is a **working design** based on the product description shared on 20 October 2026. It is not a record of a deployed Government of India system. The only code in this repository today is the [local MVP](../README.md). The separate Dev1 Terraform/Kubernetes project and the original Slack workflow have not been provided, so service names and deployment details need confirmation.
+This is the original **working design** based on the product description shared on 20 October 2026. The repository now also includes a [partial platform source snapshot](../platform/README.md) recovered from the later supplied archive. See the updated [architecture](ARCHITECTURE.md) for the eight-screen platform design and [operations](OPERATIONS.md) for its validation gaps. This document preserves the original processing workflow; it is not evidence of a deployed Government of India system.
 
 **Hindi summary:** संस्था अपनी ज़रूरतें और पुराने दस्तावेज़ देती है → सिस्टम text/OCR निकालता है → व्यक्ति निकाली गई जानकारी जाँचता है → approved references से जानकारी खोजी जाती है → AI स्रोत के आधार पर RFP draft बनाता है → व्यक्ति संपादन और अनुमोदन करता है → final दस्तावेज़ तथा audit record बनते हैं। सात user screens के पीछे नीचे के आठ processing stages चल सकते हैं; ये आठ stages अभी प्रस्तावित हैं, पुष्टि किया हुआ UI contract नहीं।
 

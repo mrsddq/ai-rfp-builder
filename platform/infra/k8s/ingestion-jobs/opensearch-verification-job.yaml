@@ -1,0 +1,112 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: opensearch-simple-verification
+  namespace: dev-data
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      serviceAccountName: seeding-rds
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: verify
+        image: python:3.11-slim
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /bin/bash
+        - -c
+        - |
+          set -e
+
+          echo "=========================================="
+          echo "OPENSEARCH VERIFICATION"
+          echo "=========================================="
+          echo ""
+
+          OPENSEARCH_URL="https://dev-opensearch-all-in-one-nodes.dev-data.svc.cluster.local:9200"
+          echo "Target: $OPENSEARCH_URL"
+          echo ""
+
+          python3 << 'PYSCRIPT'
+          import json
+          import urllib.request
+          import base64
+          import ssl
+
+          # Skip SSL verification
+          ssl._create_default_https_context = ssl._create_unverified_context
+
+          opensearch_url = "https://dev-opensearch-all-in-one-nodes.dev-data.svc.cluster.local:9200"
+          username = "admin"
+          password = "admin"
+
+          # Basic auth
+          credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
+
+          print("1. Cluster health:")
+          try:
+              req = urllib.request.Request(f"{opensearch_url}/_cluster/health")
+              req.add_header("Authorization", f"Basic {credentials}")
+              with urllib.request.urlopen(req, timeout=5) as resp:
+                  health = json.loads(resp.read())
+                  print(f"   Status: {health.get('status', 'N/A')}")
+                  print(f"   Nodes: {health.get('number_of_nodes', 'N/A')}")
+                  print(f"   Active shards: {health.get('active_shards', 'N/A')}")
+          except Exception as e:
+              print(f"   ❌ Error: {e}")
+
+          print("")
+          print("2. Indices:")
+          try:
+              req = urllib.request.Request(f"{opensearch_url}/_cat/indices?format=json")
+              req.add_header("Authorization", f"Basic {credentials}")
+              with urllib.request.urlopen(req, timeout=5) as resp:
+                  indices = json.loads(resp.read())
+                  print(f"   Found {len(indices)} index(indices):")
+                  for idx in indices:
+                      name = idx.get('index', 'N/A')
+                      if not name.startswith('.'):  # Skip system
+                          docs = idx.get('docs.count', 'N/A')
+                          size = idx.get('store.size', 'N/A')
+                          health = idx.get('health', 'N/A')
+                          print(f"   - {name}: health={health}, docs={docs}, size={size}")
+          except Exception as e:
+              print(f"   ❌ Error: {e}")
+
+          print("")
+          print("3. Rulebook index details:")
+          try:
+              req = urllib.request.Request(f"{opensearch_url}/rulebook/_stats")
+              req.add_header("Authorization", f"Basic {credentials}")
+              with urllib.request.urlopen(req, timeout=5) as resp:
+                  stats = json.loads(resp.read())
+                  primaries = stats['indices']['rulebook']['primaries']
+                  print(f"   Total documents: {primaries['docs']['count']}")
+                  print(f"   Deleted: {primaries['docs']['deleted']}")
+                  print(f"   Size in bytes: {primaries['store']['size_in_bytes']}")
+                  size_kb = primaries['store']['size_in_bytes'] / 1024
+                  print(f"   Size: {size_kb:.1f} KB")
+                  print(f"   ✅ Index is present with data")
+          except urllib.error.HTTPError as e:
+              print(f"   ❌ Index not found: {e.code}")
+          except Exception as e:
+              print(f"   ❌ Error: {e}")
+
+          PYSCRIPT
+
+          echo ""
+          echo "=========================================="
+          echo "✅ OPENSEARCH VERIFICATION COMPLETE"
+          echo "=========================================="

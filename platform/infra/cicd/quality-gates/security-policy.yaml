@@ -1,0 +1,167 @@
+# security-policy.yaml - Quality gate configuration for CI/CD pipeline
+# Defines pass/fail criteria for security scans and code quality checks
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mlops-security-policy
+  namespace: mlops-cicd
+  labels:
+    app.kubernetes.io/name: security-policy
+    app.kubernetes.io/component: quality-gates
+    app.kubernetes.io/part-of: mlops-platform
+    app.kubernetes.io/managed-by: jenkins
+data:
+  policy.yaml: |
+    quality_gates:
+      # Container vulnerability scanning (Trivy)
+      trivy:
+        enabled: true
+        fail_on:
+          - severity: CRITICAL
+            max_count: 0
+            description: "No critical CVEs allowed"
+          - severity: HIGH
+            max_count: 0
+            description: "No high-severity CVEs allowed"
+        warn_on:
+          - severity: MEDIUM
+            max_count: 10
+            description: "Warn if more than 10 medium CVEs"
+        ignore:
+          unfixed: false
+          cve_allowlist: []
+        scan_targets:
+          os_packages: true
+          language_packages: true
+          misconfigurations: true
+        timeout_seconds: 300
+
+      # Static Application Security Testing (Semgrep)
+      semgrep:
+        enabled: true
+        fail_on:
+          - severity: ERROR
+            max_count: 0
+            description: "No high/error findings allowed"
+          - category: security
+            severity: WARNING
+            max_count: 0
+            description: "No security warnings allowed"
+        warn_on:
+          - severity: WARNING
+            max_count: 5
+        rulesets:
+          - "p/python"
+          - "p/owasp-top-ten"
+          - "p/security-audit"
+          - "p/secrets"
+          - "p/docker"
+        exclude_paths:
+          - "tests/"
+          - "scripts/dev/"
+          - "docs/"
+        timeout_seconds: 180
+
+      # Secret scanning (Gitleaks)
+      gitleaks:
+        enabled: true
+        fail_on:
+          - any_secret_found: true
+            description: "No secrets or credentials in source"
+        scan_scope:
+          commits: true
+          staged: true
+          working_directory: true
+        allowlist:
+          paths:
+            - ".gitleaks.toml"
+            - "tests/fixtures/"
+          regexes:
+            - "EXAMPLE_.*"
+            - "PLACEHOLDER_.*"
+
+      # Code coverage
+      coverage:
+        enabled: true
+        fail_on:
+          - metric: line_coverage
+            threshold: 80
+            operator: "<"
+            description: "Line coverage must be >= 80%"
+          - metric: branch_coverage
+            threshold: 70
+            operator: "<"
+            description: "Branch coverage must be >= 70%"
+        warn_on:
+          - metric: line_coverage
+            threshold: 90
+            operator: "<"
+            description: "Target 90% line coverage"
+        exclude_from_coverage:
+          - "tests/"
+          - "migrations/"
+          - "scripts/"
+          - "app/config.py"
+
+      # Linting (Ruff)
+      linting:
+        enabled: true
+        fail_on:
+          - any_error: true
+            description: "No linting errors allowed"
+        configuration:
+          select: ["E", "F", "W", "S", "B", "I"]
+          ignore: ["E501"]
+
+    # Environment-specific overrides
+    environments:
+      dev:
+        coverage:
+          fail_on:
+            - metric: line_coverage
+              threshold: 60
+              operator: "<"
+        trivy:
+          fail_on:
+            - severity: CRITICAL
+              max_count: 0
+          warn_on:
+            - severity: HIGH
+              max_count: 5
+
+      uat: {}
+
+      prod:
+        coverage:
+          fail_on:
+            - metric: line_coverage
+              threshold: 80
+              operator: "<"
+            - metric: branch_coverage
+              threshold: 75
+              operator: "<"
+        trivy:
+          fail_on:
+            - severity: CRITICAL
+              max_count: 0
+            - severity: HIGH
+              max_count: 0
+            - severity: MEDIUM
+              max_count: 5
+
+    # Notifications
+    notifications:
+      on_failure:
+        - channel: slack
+          target: "#mlops-security-alerts"
+        - channel: email
+          target: "owner@example.com"
+      on_warning:
+        - channel: slack
+          target: "#mlops-quality"
+
+    metadata:
+      version: "1.0.0"
+      owner: "MLOps Security Team"
+      review_frequency: "quarterly"

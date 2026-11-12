@@ -1,0 +1,121 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: simple-verification
+  namespace: dev-data
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      serviceAccountName: seeding-rds
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: verify
+        image: postgres:16
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: PGHOST
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: host
+        - name: PGPORT
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: port
+        - name: PGDATABASE
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: dbname
+        - name: PGUSER
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: username
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rds-credentials
+              key: password
+        - name: PGSSLMODE
+          value: "require"
+        command:
+        - /bin/bash
+        - -c
+        - |
+          set -e
+
+          echo "=========================================="
+          echo "DATA VERIFICATION - PostgreSQL"
+          echo "=========================================="
+          echo ""
+          echo "Target: $PGHOST:$PGPORT/$PGDATABASE"
+          echo "User: $PGUSER"
+          echo ""
+
+          # Test connection
+          echo "1. Testing connection..."
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
+            -c "SELECT version();"
+          echo "✅ Connection successful"
+          echo ""
+
+          # Schema info
+          echo "2. Schema version:"
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
+            -c "SELECT version_num FROM alembic_version;"
+          echo ""
+
+          # All tables
+          echo "3. All tables in public schema:"
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
+            -c "SELECT schemaname, tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename;"
+          echo ""
+
+          # Row counts
+          echo "4. Row count by table:"
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" << 'SQL'
+          \echo 'Table                   | Rows'
+          \echo '------------------------+------'
+          SELECT
+            RPAD(tablename, 24) || ' | ' || pg_class.reltuples::bigint
+          FROM pg_tables
+          INNER JOIN pg_class ON pg_class.relname = tablename
+          WHERE schemaname='public'
+          ORDER BY tablename;
+          SQL
+          echo ""
+
+          # RBAC
+          echo "5. Roles:"
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
+            -c "SELECT role_id, role_name, status FROM m_roles ORDER BY role_id;"
+          echo ""
+
+          echo "6. Permissions:"
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
+            -c "SELECT permission_id, permission_name FROM m_permissions ORDER BY permission_id;"
+          echo ""
+
+          # Audit trail
+          echo "7. Audit events count:"
+          psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" \
+            -c "SELECT COUNT(*) FROM audit_event;"
+          echo ""
+
+          echo "=========================================="
+          echo "✅ POSTGRESQL VERIFICATION COMPLETE"
+          echo "=========================================="

@@ -1,0 +1,357 @@
+// Jenkinsfile.infra - Terraform orchestration pipeline for negd-rfpb-mlops-infra
+//
+// Drives `make tf-init/tf-plan/tf-apply` (see repo root Makefile) across the
+// terraform/projects/* directories in dependency order, with a mandatory
+// human approval gate between plan and apply.
+//
+// Credential model (see Makefile header comment for the full rationale):
+//   This pipeline ALWAYS runs with CI=1. The Jenkins agent pod's service
+//   account (jenkins-agent) has an EKS Pod Identity association to
+//   JenkinsExecutionRole, so AWS credentials are already ambient in the
+//   container environment. Never export AWS_PROFILE here - the Makefile's
+//   mode-3 (bare/CI) path depends on no profile being named.
+//
+// Architecture - one Jenkins per AWS account/cluster: this pipeline only
+// ever targets the account its own Jenkins controller runs in. The Jenkins
+// on the negd account (000000000000) runs this Jenkinsfile for
+// ENVIRONMENT=dev/uat/prod; a separate Jenkins instance on the hubble
+// account (000000000000) runs it for ENVIRONMENT=dev1. Neither ever assumes
+// a role in the other account - ambient EKS Pod Identity/IRSA credentials on
+// the agent pod are always sufficient. Each terraform/projects/* provider
+// block accepts an optional `assume_role_arn` (default null - see Phase 1 of
+// RFPB-89), but that variable exists for humans running Terraform under a
+// different identity than the target account's execution role, not for
+// cross-account bridging from Jenkins. Jenkins never passes it explicitly;
+// it always relies on the null default / ambient credentials.
+//
+// Plugins assumed: Pipeline, Kubernetes, AWS (incl. Pipeline: AWS Steps for
+// s3Upload/withAWS), Email Extension, Slack Notification, Terraform (tool
+// install only - the agent image below already pins its own Terraform).
+
+@Library('shared-library') _
+
+// Real terraform/projects/* directories, in dependency order (foundation
+// before anything that reads its remote state; audit last since it is
+// cross-cutting rather than a dependency of the others). PROJECT_TARGETS is
+// filtered against this list and re-ordered to match it - the order the
+// operator types the parameter in never determines apply order.
+def APPLY_ORDER = ['foundation', 'network', 'base-infra', 'cicd', 'platform', 'data', 'services', 'audit']
+
+pipeline {
+    agent {
+        kubernetes {
+            // Ad-hoc pod template, deliberately not one of the JCasC
+            // small/medium/large tiers (terraform/projects/cicd/jcasc.tf):
+            // this pipeline needs a Terraform/AWS CLI toolchain container and
+            // an EBS-backed workspace that survives a pod recycle during a
+            // long manual approval wait (the kubernetes cloud's
+            // retentionTimeout is 5 idle minutes - an `input` step does not
+            // count as activity, so the pod WILL be torn down while waiting).
+            // The PVC is what makes re-attachment safe: plan files and
+            // .terraform/ state created before the wait are still there
+            // after it.
+            yaml """
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    app.kubernetes.io/name: jenkins-agent
+    app.kubernetes.io/component: infra-pipeline
+spec:
+  serviceAccountName: jenkins-agent
+  # TODO: confirm the exact label/taint for the "general-dev" node pool
+  # against the eks-nodepools Karpenter NodePool spec - not present in
+  # terraform/projects/cicd today, so these are best-effort placeholders.
+  nodeSelector:
+    karpenter.sh/nodepool: general-dev
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: general-dev
+      effect: NoSchedule
+  containers:
+    - name: jnlp
+      # image intentionally omitted: the Kubernetes plugin fills in its
+      # configured default inbound-agent image for a container literally
+      # named "jnlp" when no image is given.
+      workingDir: /home/jenkins/agent
+      volumeMounts:
+        - name: workspace
+          mountPath: /home/jenkins/agent
+    - name: tf
+      # TODO: point at the real pinned ECR tag once published - git, make,
+      # Terraform 1.11.x (or tfenv-managed), and AWS CLI v2, ap-south-1 ECR
+      # only, per CLAUDE.md image policy. No floating tags.
+      image: "<ECR_ACCOUNT>.dkr.ecr.ap-south-1.amazonaws.com/meity-mlops-jenkins-tf-agent:1.11.4"
+      command: ['cat']
+      args: ['-']
+      tty: true
+      workingDir: /home/jenkins/agent
+      resources:
+        requests: { cpu: "500m", memory: "1Gi" }
+        limits: { cpu: "2", memory: "4Gi" }
+      envFrom:
+        # Populated by an ExternalSecret (to be added alongside the existing
+        # jenkins-admin one in terraform/projects/cicd/externalsecrets.tf)
+        # sourced from AWS Secrets Manager via the platform's
+        # external-secrets IRSA service account. Keys: GITHUB_TOKEN,
+        # SLACK_CHANNEL, SMTP_USERNAME, SMTP_PASSWORD, NOTIFY_EMAIL_TO.
+        - secretRef:
+            name: jenkins-infra-notify
+            optional: true
+      volumeMounts:
+        - name: workspace
+          mountPath: /home/jenkins/agent
+  volumes:
+    - name: workspace
+      persistentVolumeClaim:
+        # One claim per environment so concurrent dev/uat/prod runs never
+        # share a workspace. Must be provisioned ahead of time (ebs-csi gp3
+        # StorageClass) - this Jenkinsfile does not create it.
+        claimName: "jenkins-infra-workspace-${params.ENVIRONMENT}"
+"""
+        }
+    }
+
+    options {
+        timeout(time: 6, unit: 'HOURS') // generous - the Approval stage can legitimately sit for a long time
+        disableConcurrentBuilds()       // Jenkins-level guard alongside Terraform's own S3-native state locking (use_lockfile)
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+        timestamps()
+        ansiColor('xterm')
+    }
+
+    parameters {
+        string(name: 'PROJECT_TARGETS', defaultValue: 'network,base-infra,platform,data,services,audit',
+               description: 'Comma-separated terraform/projects/* names. Valid: foundation, network, base-infra, cicd, platform, data, services, audit. Always applied in dependency order regardless of the order typed here.')
+        choice(name: 'ENVIRONMENT', choices: ['dev', 'dev1', 'uat', 'prod'], description: 'Target environment / Terraform workspace.')
+        choice(name: 'ACTION', choices: ['plan', 'apply', 'destroy'], description: 'plan: Validate+Plan only. apply: Plan, approve, apply. destroy: Plan a destroy, approve, apply it.')
+        booleanParam(name: 'AUTO_APPROVE', defaultValue: false, description: 'Skip the manual Approval stage. Use sparingly - never for prod destroy.')
+        string(name: 'GIT_BRANCH', defaultValue: 'main', description: 'Branch to check out.')
+        string(name: 'GIT_REPO_URL', defaultValue: '', description: 'Override checkout URL for a private-repo clone. Leave blank to use the job\'s configured SCM (checkout scm).')
+    }
+
+    environment {
+        AWS_DEFAULT_REGION  = 'ap-south-1'
+        CI                  = '1'      // Makefile bare/CI credential mode - never set AWS_PROFILE alongside this
+        TF_IN_AUTOMATION    = 'true'
+        TF_INPUT            = 'false'
+        S3_ARTIFACT_BUCKET  = 'mum-s3-rfp-builder-dev'
+        ENTITY_TAG          = 'ai-solutions'
+        PROJECT_TAG         = 'rfp-builder'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    if (params.GIT_REPO_URL?.trim()) {
+                        checkout([$class: 'GitSCM',
+                            branches: [[name: "*/${params.GIT_BRANCH}"]],
+                            userRemoteConfigs: [[url: params.GIT_REPO_URL, credentialsId: 'github-token-negd-rfpb-infra']]
+                        ])
+                    } else {
+                        checkout scm
+                    }
+                    env.GIT_COMMIT_SHORT = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    env.BUILD_TIMESTAMP  = sh(script: 'date -u +%Y%m%dT%H%M%SZ', returnStdout: true).trim()
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} ${params.ACTION}/${params.ENVIRONMENT} (${env.GIT_COMMIT_SHORT})"
+                }
+            }
+        }
+
+        stage('Resolve Targets') {
+            steps {
+                script {
+                    def requested = params.PROJECT_TARGETS.split(',').collect { it.trim() }.findAll { it }
+                    def unknown = requested.findAll { !APPLY_ORDER.contains(it) }
+                    if (unknown) {
+                        error("Unknown project(s) in PROJECT_TARGETS: ${unknown.join(', ')}. Valid: ${APPLY_ORDER.join(', ')}")
+                    }
+                    // Re-order to dependency order; drop duplicates.
+                    env.RESOLVED_PROJECTS = APPLY_ORDER.findAll { requested.contains(it) }.join(',')
+                    if (!env.RESOLVED_PROJECTS) {
+                        error('PROJECT_TARGETS resolved to an empty list - nothing to do.')
+                    }
+                    echo "Resolved apply order: ${env.RESOLVED_PROJECTS}"
+
+                    if (params.ACTION == 'destroy' && params.ENVIRONMENT == 'prod' && params.AUTO_APPROVE) {
+                        error('Refusing to AUTO_APPROVE a destroy against prod. Re-run with AUTO_APPROVE=false.')
+                    }
+                }
+            }
+        }
+
+        stage('Preflight') {
+            steps {
+                container('tf') {
+                    script {
+                        def projects = env.RESOLVED_PROJECTS.split(',')
+                        projects.each { p ->
+                            def backendFile = "terraform/projects/${p}/backends/${params.ENVIRONMENT}.tfbackend"
+                            def hasBackend = sh(script: "test -f ${backendFile}", returnStatus: true) == 0
+                            if (!hasBackend) {
+                                error("Missing ${backendFile} - ${p} has no backend config for ENVIRONMENT=${params.ENVIRONMENT}. Check terraform/projects/${p}/backends/ for the environments it actually supports.")
+                            }
+                            def hasLockfile = sh(script: "test -f terraform/projects/${p}/.terraform.lock.hcl", returnStatus: true) == 0
+                            if (!hasLockfile) {
+                                echo "WARNING: terraform/projects/${p}/.terraform.lock.hcl is missing - provider versions are not pinned for this project."
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Validate') {
+            steps {
+                container('tf') {
+                    script {
+                        env.RESOLVED_PROJECTS.split(',').each { p ->
+                            echo "== terraform validate: ${p} =="
+                            sh "make tf-validate PROJECT=${p}"
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Plan') {
+            steps {
+                container('tf') {
+                    script {
+                        def planExtra = params.ACTION == 'destroy' ? '-destroy' : ''
+                        env.RESOLVED_PROJECTS.split(',').each { p ->
+                            echo "== terraform plan: ${p} (ENV=${params.ENVIRONMENT}) =="
+                            // No cross-account assume-role wiring: Jenkins always relies on
+                            // ambient EKS Pod Identity/IRSA credentials for its own account
+                            // (see the Architecture note at the top of this file). Each
+                            // project's `assume_role_arn` var (Phase 1, RFPB-89) defaults to
+                            // null and is left untouched here.
+                            sh "make tf-init PROJECT=${p} ENV=${params.ENVIRONMENT} CI=1"
+                            sh "make tf-plan PROJECT=${p} ENV=${params.ENVIRONMENT} CI=1 TF_ARGS=\"${planExtra}\""
+                            sh "terraform -chdir=terraform/projects/${p} show -no-color ${params.ENVIRONMENT}.tfplan > terraform/projects/${p}/${params.ENVIRONMENT}.tfplan.txt"
+                        }
+                    }
+                }
+            }
+            post {
+                always {
+                    script {
+                        env.RESOLVED_PROJECTS.split(',').each { p ->
+                            archiveArtifacts artifacts: "terraform/projects/${p}/${params.ENVIRONMENT}.tfplan.txt", allowEmptyArchive: true
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Approval') {
+            when {
+                allOf {
+                    expression { params.ACTION != 'plan' }
+                    expression { !params.AUTO_APPROVE }
+                }
+            }
+            steps {
+                script {
+                    def approvalParams = [
+                        booleanParam(name: 'CONFIRMED', defaultValue: false,
+                            description: "I have reviewed the plan output for ${env.RESOLVED_PROJECTS} at ${env.BUILD_URL}artifact/ and confirm it is safe to ${params.ACTION}")
+                    ]
+                    if (params.ACTION == 'destroy') {
+                        approvalParams << string(name: 'CONFIRM_ENVIRONMENT_NAME', defaultValue: '',
+                            description: "Type '${params.ENVIRONMENT}' to confirm the destroy target")
+                    }
+                    def decision = input(
+                        message: "${params.ACTION.toUpperCase()} ${env.RESOLVED_PROJECTS} in ${params.ENVIRONMENT}?",
+                        submitter: 'infra-approvers',
+                        submitterParameter: 'approvedBy',
+                        parameters: approvalParams
+                    )
+                    if (!decision.CONFIRMED) {
+                        error('Approval was not confirmed.')
+                    }
+                    if (params.ACTION == 'destroy' && decision.CONFIRM_ENVIRONMENT_NAME != params.ENVIRONMENT) {
+                        error("Typed confirmation '${decision.CONFIRM_ENVIRONMENT_NAME}' does not match ENVIRONMENT '${params.ENVIRONMENT}' - aborting destroy.")
+                    }
+                    env.APPROVED_BY = decision.approvedBy
+                    echo "Approved by: ${env.APPROVED_BY}"
+                }
+            }
+        }
+
+        stage('Apply') {
+            when {
+                expression { params.ACTION in ['apply', 'destroy'] }
+            }
+            steps {
+                container('tf') {
+                    script {
+                        env.RESOLVED_PROJECTS.split(',').each { p ->
+                            echo "== terraform apply: ${p} (ENV=${params.ENVIRONMENT}, approved by ${env.APPROVED_BY ?: 'AUTO_APPROVE'}) =="
+                            // Defensive re-init: cheap and idempotent. Guards against the rare
+                            // case where the PVC-backed workspace did not survive the approval wait.
+                            sh "make tf-init PROJECT=${p} ENV=${params.ENVIRONMENT} CI=1"
+                            sh "make tf-apply PROJECT=${p} ENV=${params.ENVIRONMENT} CI=1"
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Artifacts') {
+            steps {
+                container('tf') {
+                    script {
+                        def prefix = "infra-pipeline/${params.ENVIRONMENT}/${env.BUILD_NUMBER}-${env.BUILD_TIMESTAMP}"
+                        env.RESOLVED_PROJECTS.split(',').each { p ->
+                            def dir = "terraform/projects/${p}"
+                            sh "cp ${dir}/${params.ENVIRONMENT}.tfplan ${dir}/${params.ENVIRONMENT}-${env.BUILD_NUMBER}.tfplan"
+                            if (params.ACTION in ['apply', 'destroy']) {
+                                sh "terraform -chdir=${dir} state pull > ${dir}/${params.ENVIRONMENT}-${env.BUILD_NUMBER}.tfstate.json"
+                            }
+                            withAWS(region: env.AWS_DEFAULT_REGION) {
+                                s3Upload(bucket: env.S3_ARTIFACT_BUCKET, path: "${prefix}/${p}/", workingDir: dir,
+                                          includePathPattern: "${params.ENVIRONMENT}-${env.BUILD_NUMBER}.*")
+                                s3Upload(bucket: env.S3_ARTIFACT_BUCKET, path: "${prefix}/${p}/", workingDir: dir,
+                                          includePathPattern: "${params.ENVIRONMENT}.tfplan.txt")
+                            }
+                            archiveArtifacts artifacts: "${dir}/${params.ENVIRONMENT}-${env.BUILD_NUMBER}.*", allowEmptyArchive: true
+                        }
+                        echo "Artifacts uploaded to s3://${env.S3_ARTIFACT_BUCKET}/${prefix}/"
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            // Clears the PVC-backed workspace at the end of every build. Data only
+            // needs to survive a pod recycle *within* one build's Approval wait,
+            // not across separate builds.
+            cleanWs()
+        }
+        success {
+            script {
+                def msg = "${params.ACTION.toUpperCase()} succeeded: ${env.RESOLVED_PROJECTS ?: params.PROJECT_TARGETS} in ${params.ENVIRONMENT} (#${env.BUILD_NUMBER}, ${env.GIT_COMMIT_SHORT ?: ''}) - ${env.BUILD_URL}"
+                slackSend(channel: env.SLACK_CHANNEL ?: '#mlops-deployments', color: 'good', message: msg)
+                mail(to: env.NOTIFY_EMAIL_TO ?: '', subject: "[negd-rfpb-mlops-infra] ${params.ACTION} OK: ${params.ENVIRONMENT}", body: msg)
+            }
+        }
+        failure {
+            script {
+                def msg = "${params.ACTION.toUpperCase()} FAILED: ${env.RESOLVED_PROJECTS ?: params.PROJECT_TARGETS} in ${params.ENVIRONMENT} (#${env.BUILD_NUMBER}) - ${env.BUILD_URL}console"
+                slackSend(channel: env.SLACK_CHANNEL ?: '#mlops-alerts', color: 'danger', message: msg)
+                mail(to: env.NOTIFY_EMAIL_TO ?: '', subject: "[negd-rfpb-mlops-infra] ${params.ACTION} FAILED: ${params.ENVIRONMENT}", body: msg)
+            }
+        }
+        aborted {
+            script {
+                def msg = "${params.ACTION.toUpperCase()} ABORTED (approval declined or timed out): ${env.RESOLVED_PROJECTS ?: params.PROJECT_TARGETS} in ${params.ENVIRONMENT} (#${env.BUILD_NUMBER})"
+                slackSend(channel: env.SLACK_CHANNEL ?: '#mlops-alerts', color: 'warning', message: msg)
+            }
+        }
+    }
+}

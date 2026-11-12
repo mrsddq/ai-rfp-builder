@@ -1,0 +1,101 @@
+---
+# vLLM Dev Environment Values
+# Single replica with smaller GPU for development and testing
+
+global:
+  environment: dev
+  imageRegistry: ""
+
+models:
+  qwen3-32b:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: vllm/vllm-openai
+      tag: "v0.6.6"
+      pullPolicy: IfNotPresent
+    model:
+      name: Qwen/Qwen3-32B
+      downloadDir: /models
+      maxModelLen: 4096
+      tensorParallelSize: 1
+      gpuMemoryUtilization: 0.90
+      dtype: float16
+      quantization: awq
+    resources:
+      requests:
+        cpu: "4"
+        memory: "32Gi"
+        nvidia.com/gpu: "1"
+      limits:
+        cpu: "8"
+        memory: "48Gi"
+        nvidia.com/gpu: "1"
+    nodeSelector:
+      node.kubernetes.io/instance-type: g5.2xlarge
+      nvidia.com/gpu.product: NVIDIA-A10G
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    service:
+      type: ClusterIP
+      port: 8000
+    hpa:
+      enabled: false
+    pdb:
+      enabled: false
+    health:
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 120
+        periodSeconds: 30
+        timeoutSeconds: 10
+        failureThreshold: 3
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8000
+        initialDelaySeconds: 90
+        periodSeconds: 15
+        timeoutSeconds: 10
+        failureThreshold: 3
+
+  mistral:
+    enabled: false
+
+persistence:
+  enabled: true
+  storageClass: io2-gpu
+  size: 100Gi
+  accessModes:
+    - ReadWriteOnce
+
+serviceAccount:
+  create: true
+  name: vllm-inference
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/meity-mlops-dev-vllm-sa
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "8000"
+  prometheus.io/path: /metrics
+
+priorityClassName: gpu-high
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL

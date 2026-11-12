@@ -9,8 +9,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
       - name: Run workflow tests
@@ -19,3 +19,51 @@ jobs:
           python -m unittest discover -s tests -v
       - name: Build Docker image
         run: docker build -t ai-rfp-builder:ci .
+      - name: Verify OCR executable and language data
+        run: |
+          docker run --rm --entrypoint tesseract ai-rfp-builder:ci --list-langs > /tmp/ocr-languages.txt
+          grep -Fx eng /tmp/ocr-languages.txt
+          grep -Fx hin /tmp/ocr-languages.txt
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform/apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: platform/apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test -- --run
+  source-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      - name: Parse recovered API source
+        run: |
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          files = list(Path('platform/services/api').rglob('*.py'))
+          assert files, 'API source is missing'
+          for path in files:
+              ast.parse(path.read_text(encoding='utf-8-sig'), filename=str(path))
+          print(f'Parsed {len(files)} API source files; this is not an integration test')
+          PY
+      - name: Scan source for secrets
+        env:
+          GITLEAKS_VERSION: '8.30.1'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --output gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks dir "$GITHUB_WORKSPACE" --redact --no-banner

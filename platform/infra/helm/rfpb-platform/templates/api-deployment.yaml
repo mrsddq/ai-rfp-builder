@@ -1,0 +1,340 @@
+{{- if .Values.api.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rfpb-platform.fullname" . }}-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rfpb-platform.labels" . | nindent 4 }}
+    component: api
+spec:
+  replicas: {{ .Values.api.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "rfpb-platform.selectorLabels" . | nindent 6 }}
+      component: api
+  template:
+    metadata:
+      labels:
+        {{- include "rfpb-platform.selectorLabels" . | nindent 8 }}
+        component: api
+    spec:
+      {{- include "rfpb-platform.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "rfpb-platform.serviceAccountName" . }}
+      {{- if .Values.kbBundle.enabled }}
+      initContainers:
+      - name: download-kb-bundle
+        image: amazon/aws-cli:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          BUCKET="{{ .Values.kbBundle.bucket | default "mum-s3-mlops-rfp-builder-dev" }}"
+          PATH_PREFIX="{{ .Values.kbBundle.path | default "kb-bundle/" }}"
+          ZIP_FILE="{{ .Values.kbBundle.zipFile | default "negd-rfpb-data.zip" }}"
+
+          # Construct S3 path
+          S3_PATH="s3://${BUCKET}/${PATH_PREFIX}${ZIP_FILE}"
+
+          echo "[KB Bundle Init] Downloading from ${S3_PATH}"
+          mkdir -p /srv/kb
+
+          aws s3 cp "${S3_PATH}" /srv/kb/
+
+          echo "[KB Bundle Init] Extracting ${ZIP_FILE}..."
+          python3 -m zipfile -e /srv/kb/"${ZIP_FILE}" /srv/kb/
+          rm -f /srv/kb/"${ZIP_FILE}"
+
+          echo "[KB Bundle Init] KB bundle ready at /srv/kb"
+          ls -lR /srv/kb
+        env:
+        - name: AWS_DEFAULT_REGION
+          value: ap-south-1
+        volumeMounts:
+        - name: kb-bundle
+          mountPath: /srv/kb
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      {{- else if .Values.volumes.data.enabled }}
+      initContainers:
+      - name: prepare-data
+        image: busybox:1.35
+        command: ['sh', '-c', 'mkdir -p /srv/data/config /srv/data/corpus && echo "{}" > /srv/data/config/template_config.json && echo "col1,col2" > /srv/data/corpus/corpus_index.csv']
+        volumeMounts:
+        - name: data
+          mountPath: /srv/data
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      {{- end }}
+      containers:
+      - name: api
+        image: "{{ .Values.image.registry }}/{{ .Values.api.image.name }}:{{ .Values.api.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.api.port }}
+          protocol: TCP
+        env:
+        # Load common config from ConfigMap
+        - name: ENV
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: ENV
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DEBUG
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LOG_LEVEL
+
+        # Database
+        - name: DB_POOL_SIZE
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_POOL_SIZE
+        - name: DB_MAX_OVERFLOW
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_MAX_OVERFLOW
+        - name: DB_ECHO
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_ECHO
+        - name: AUDIT_STORE
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: AUDIT_STORE
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_NAME
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.secrets.appDb.name }}
+              key: {{ .Values.secrets.appDb.key }}
+
+        # Stores
+        - name: QDRANT_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: QDRANT_URL
+        - name: OPENSEARCH_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OPENSEARCH_URL
+        - name: REDIS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: REDIS_URL
+
+        # Models
+        - name: LLM_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LLM_BASE_URL
+        - name: LLM_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LLM_MODEL
+        - name: LLM_API_KEY
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LLM_API_KEY
+        - name: OLLAMA_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OLLAMA_BASE_URL
+        - name: EMBEDDING_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: EMBEDDING_MODEL
+        # OCR configuration (from secret)
+        - name: OCR_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OCR_ENABLED
+        - name: OCR_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: retrieval-ocr-config
+              key: OCR_BASE_URL
+        - name: OCR_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: retrieval-ocr-config
+              key: OCR_API_KEY
+
+        # Auth
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.secrets.appJwt.name }}
+              key: {{ .Values.secrets.appJwt.key }}
+        - name: JWT_ALGORITHM
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: JWT_ALGORITHM
+        - name: ACCESS_TOKEN_MINUTES
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: ACCESS_TOKEN_MINUTES
+        - name: AUTH_MODE
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: AUTH_MODE
+        - name: AUTH_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: AUTH_ENABLED
+        - name: TENANT_ID
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: TENANT_ID
+
+        # Config paths
+        - name: TEMPLATE_CONFIG_PATH
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: TEMPLATE_CONFIG_PATH
+
+        # KB bundle paths
+        {{- if .Values.kbBundle.enabled }}
+        - name: CORPUS_INDEX_PATH
+          value: /srv/kb/data/corpus/corpus_index.csv
+        - name: PRECEDENTS_PATH
+          value: /srv/kb/data/precedents
+        - name: KB_RELEASE_PATH
+          value: /srv/kb/data/extracted/RELEASE.json
+        - name: RAW_SOURCE_DIR
+          value: /srv/kb/data/raw
+        {{- end }}
+
+        # Service URLs (api calls other services via cluster DNS)
+        - name: EXTRACTION_URL
+          value: "http://{{ include "rfpb-platform.fullname" . }}-extraction:{{ .Values.extraction.service.port }}"
+        - name: RETRIEVAL_URL
+          value: "http://{{ include "rfpb-platform.fullname" . }}-retrieval:{{ .Values.retrieval.service.port }}"
+
+        # Readiness
+        - name: READINESS_TIMEOUT_SECONDS
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: READINESS_TIMEOUT_SECONDS
+
+        {{- if .Values.api.probes.readiness.enabled }}
+        readinessProbe:
+          httpGet:
+            path: {{ .Values.api.probes.readiness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.api.probes.readiness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.api.probes.readiness.periodSeconds }}
+          timeoutSeconds: {{ .Values.api.probes.readiness.timeoutSeconds }}
+          failureThreshold: {{ .Values.api.probes.readiness.failureThreshold }}
+        {{- end }}
+        {{- if .Values.api.probes.liveness.enabled }}
+        livenessProbe:
+          httpGet:
+            path: {{ .Values.api.probes.liveness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.api.probes.liveness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.api.probes.liveness.periodSeconds }}
+          timeoutSeconds: {{ .Values.api.probes.liveness.timeoutSeconds }}
+          failureThreshold: {{ .Values.api.probes.liveness.failureThreshold }}
+        {{- end }}
+
+        resources:
+          {{- toYaml .Values.api.resources | nindent 10 }}
+
+        {{- if or .Values.kbBundle.enabled .Values.volumes.data.enabled }}
+        volumeMounts:
+        {{- if .Values.kbBundle.enabled }}
+        - name: kb-bundle
+          mountPath: /srv/kb
+        {{- end }}
+        {{- if .Values.volumes.data.enabled }}
+        - name: data
+          mountPath: /srv/data
+        {{- end }}
+        {{- end }}
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 1000
+
+      {{- if or .Values.kbBundle.enabled .Values.volumes.data.enabled }}
+      volumes:
+      {{- if .Values.kbBundle.enabled }}
+      - name: kb-bundle
+        emptyDir: {}
+      {{- end }}
+      {{- if .Values.volumes.data.enabled }}
+      - name: data
+        {{- if eq .Values.volumes.data.type "emptyDir" }}
+        emptyDir: {}
+        {{- else if eq .Values.volumes.data.type "configMap" }}
+        configMap:
+          name: {{ include "rfpb-platform.fullname" . }}-data
+        {{- end }}
+      {{- end }}
+      {{- end }}
+
+{{- end }}

@@ -1,0 +1,150 @@
+# inference-slo.yaml - SLO definition for inference service
+# 99.5% availability, P95 < 2s latency, with error budget tracking
+---
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: inference-service-slo
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: inference-slo
+    app.kubernetes.io/component: slo
+    app.kubernetes.io/part-of: mlops-platform
+spec:
+  service: "inference-server"
+  labels:
+    team: mlops
+    tier: critical
+
+  slos:
+    # SLO 1: Availability - 99.5% of requests succeed
+    - name: "availability"
+      objective: 99.5
+      description: "99.5% of inference requests must return a successful response (non-5xx)"
+      labels:
+        category: availability
+      sli:
+        events:
+          errorQuery: |
+            sum(rate(inference_requests_total{status=~"5.."}[{{.window}}]))
+          totalQuery: |
+            sum(rate(inference_requests_total[{{.window}}]))
+      alerting:
+        name: InferenceAvailabilitySLOBreach
+        labels:
+          team: mlops
+          service: inference
+        annotations:
+          summary: "Inference availability SLO at risk"
+          runbook_url: "https://runbooks.mlops.meity.gov.in/slo-availability"
+        pageAlert:
+          labels:
+            severity: critical
+            routing: pagerduty
+        ticketAlert:
+          labels:
+            severity: warning
+            routing: slack
+
+    # SLO 2: Latency - P95 < 2s
+    - name: "latency"
+      objective: 99.0
+      description: "99% of inference requests must complete within 2 seconds (P95)"
+      labels:
+        category: latency
+      sli:
+        events:
+          errorQuery: |
+            (
+              sum(rate(inference_request_duration_seconds_count[{{.window}}]))
+              -
+              sum(rate(inference_request_duration_seconds_bucket{le="2.0"}[{{.window}}]))
+            )
+          totalQuery: |
+            sum(rate(inference_request_duration_seconds_count[{{.window}}]))
+      alerting:
+        name: InferenceLatencySLOBreach
+        labels:
+          team: mlops
+          service: inference
+        annotations:
+          summary: "Inference latency SLO at risk"
+          runbook_url: "https://runbooks.mlops.meity.gov.in/slo-latency"
+        pageAlert:
+          labels:
+            severity: critical
+            routing: pagerduty
+        ticketAlert:
+          labels:
+            severity: warning
+            routing: slack
+
+---
+# Error budget recording rules
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: inference-slo-recording-rules
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: inference-slo
+    app.kubernetes.io/component: recording-rules
+    app.kubernetes.io/part-of: mlops-platform
+    prometheus: kube-prometheus
+    role: recording-rules
+spec:
+  groups:
+    - name: slo.inference.error_budget
+      interval: 1m
+      rules:
+        # Error budget remaining (30-day rolling window)
+        - record: slo:inference:error_budget_remaining
+          expr: |
+            1 - (
+              sum(increase(inference_requests_total{status=~"5.."}[30d]))
+              /
+              (sum(increase(inference_requests_total[30d])) * 0.005)
+            )
+          labels:
+            slo: availability
+            service: inference-server
+
+        # Burn rate (1h window)
+        - record: slo:inference:burn_rate_1h
+          expr: |
+            (
+              sum(rate(inference_requests_total{status=~"5.."}[1h]))
+              /
+              sum(rate(inference_requests_total[1h]))
+            ) / 0.005
+          labels:
+            slo: availability
+            service: inference-server
+
+        # Burn rate (6h window)
+        - record: slo:inference:burn_rate_6h
+          expr: |
+            (
+              sum(rate(inference_requests_total{status=~"5.."}[6h]))
+              /
+              sum(rate(inference_requests_total[6h]))
+            ) / 0.005
+          labels:
+            slo: availability
+            service: inference-server
+
+        # Latency error budget
+        - record: slo:inference:latency_budget_remaining
+          expr: |
+            1 - (
+              (
+                sum(increase(inference_request_duration_seconds_count[30d]))
+                -
+                sum(increase(inference_request_duration_seconds_bucket{le="2.0"}[30d]))
+              )
+              /
+              (sum(increase(inference_request_duration_seconds_count[30d])) * 0.01)
+            )
+          labels:
+            slo: latency
+            service: inference-server

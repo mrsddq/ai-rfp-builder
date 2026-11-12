@@ -1,0 +1,69 @@
+{
+  "popover": {
+    "title": "Audit Logs",
+    "icon": "contract",
+    "closeIcon": "close",
+    "styling": {
+      "container": "audit-pop-over ux4g-bg-neutral-elevated ux4g-radius-s ux4g-absolute",
+      "headerPadding": "ux4g-p-s",
+      "dividerClass": "ux4g-bb ux4g-bt ux4g-fw-medium ux4g-fs-11 ux4g-text-neutral-tertiary ux4g-p-s ux4g-d-flex ux4g-inline-gap-s",
+      "entryPadding": "ux4g-bb ux4g-p-s",
+      "footerPadding": "ux4g-text-center ux4g-bt ux4g-p-m"
+    }
+  },
+  "avatarTypes": [
+    {
+      "id": "user",
+      "label": "User",
+      "icon": "person",
+      "className": "user-avatar ux4g-avatar ux4g-avatar-xs"
+    },
+    {
+      "id": "ai",
+      "label": "AI",
+      "icon": "smart_toy",
+      "className": "ai-avatar ux4g-avatar ux4g-avatar-xs ux4g-text-info"
+    },
+    {
+      "id": "system",
+      "label": "System",
+      "icon": "verified_user",
+      "className": "system-avatar ux4g-avatar ux4g-avatar-xs ux4g-text-success"
+    }
+  ],
+  "auditEntries": [
+    {
+      "id": "entry-1",
+      "type": "user",
+      "title": "Knowledge Base Saved",
+      "description": "User saved selected Knowledge Bases.",
+      "timestamp": "10:56 AM · 15 Jul 2026"
+    },
+    {
+      "id": "entry-2",
+      "type": "system",
+      "title": "Auto-save triggered",
+      "description": "Drafting auto-saved to repository.",
+      "timestamp": "10:55 AM · 15 Jul 2026"
+    },
+    {
+      "id": "entry-3",
+      "type": "user",
+      "title": "Knowledge base de-selected",
+      "description": "User de-selected a recommended Knowledge base. GEM Buyer's Manual v3.0.",
+      "timestamp": "10:54 AM · 15 Jul 2026"
+    },
+    {
+      "id": "entry-4",
+      "type": "ai",
+      "title": "AI recommended knowledge bases",
+      "description": "AI recommended 5 Knowledge Bases : General Financial Rule 2017, Manual on Policies & Procedures for Purchase of Goods, Sample state guidelines on tendering process, Standard RFP guidelines (Goods & Services)",
+      "timestamp": "10:53 AM · 15 Jul 2026"
+    }
+  ],
+  "pagination": {
+    "showViewAll": true,
+    "viewAllLabel": "View All",
+    "maxEntriesShown": 4
+  }
+}

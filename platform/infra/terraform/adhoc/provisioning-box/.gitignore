@@ -1,0 +1,41 @@
+# Terraform state files
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan-*
+
+# Terraform directories
+.terraform/
+.terraform.lock.hcl
+
+# IDE files
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Sensitive files (should never be checked in)
+.env
+.env.local
+credentials.txt
+*.key
+*.pem
+ssh-keys/
+
+# Backup files
+*.backup
+*.bak
+*.tar.gz
+
+# Logs
+*.log
+provisioning-box-setup.log
+
+# User-specific files
+.vscode/
+*.tfvars.local
+
+# Vault files (if accidentally copied)
+vault-keys/
+vault-unseal-keys.txt

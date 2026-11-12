@@ -1,0 +1,14 @@
+apiVersion: v2
+name: rfpb-platform
+description: NeGD RFP Builder Platform - 5 core services (api, extraction, retrieval, web, ingestion)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - rfp-builder
+  - negd
+  - ai-solutions
+home: https://github.com/labs-india/negd-rfp-builder
+maintainers:
+  - name: NeGD Team
+    email: owner@example.com

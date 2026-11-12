@@ -1,0 +1,201 @@
+{{- if .Values.extraction.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rfpb-platform.fullname" . }}-extraction
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rfpb-platform.labels" . | nindent 4 }}
+    component: extraction
+spec:
+  replicas: {{ .Values.extraction.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "rfpb-platform.selectorLabels" . | nindent 6 }}
+      component: extraction
+  template:
+    metadata:
+      labels:
+        {{- include "rfpb-platform.selectorLabels" . | nindent 8 }}
+        component: extraction
+    spec:
+      {{- include "rfpb-platform.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "rfpb-platform.serviceAccountName" . }}
+      {{- if .Values.volumes.data.enabled }}
+      initContainers:
+      - name: prepare-data
+        image: busybox:1.35
+        command: ['sh', '-c', 'mkdir -p /srv/data/config /srv/data/corpus && echo "{}" > /srv/data/config/template_config.json && echo "col1,col2" > /srv/data/corpus/corpus_index.csv']
+        volumeMounts:
+        - name: data
+          mountPath: /srv/data
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      {{- end }}
+      containers:
+      - name: extraction
+        image: "{{ .Values.image.registry }}/{{ .Values.extraction.image.name }}:{{ .Values.extraction.image.tag }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.extraction.port }}
+          protocol: TCP
+        env:
+        # Common config
+        - name: ENV
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: ENV
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DEBUG
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LOG_LEVEL
+
+        # Models (extraction-specific)
+        - name: LLM_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LLM_BASE_URL
+        - name: LLM_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: LLM_MODEL
+        - name: OLLAMA_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OLLAMA_BASE_URL
+        - name: EMBEDDING_MODEL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: EMBEDDING_MODEL
+        # OCR configuration (from secret)
+        - name: OCR_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OCR_ENABLED
+        - name: OCR_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: retrieval-ocr-config
+              key: OCR_BASE_URL
+        - name: OCR_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: retrieval-ocr-config
+              key: OCR_API_KEY
+
+        # Temperature (deterministic for extraction)
+        - name: TEMPERATURE_EXTRACTION
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: TEMPERATURE_EXTRACTION
+
+        # Database (if needed for extraction state)
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_HOST
+        - name: DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_PORT
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: DB_NAME
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.secrets.appDb.name }}
+              key: {{ .Values.secrets.appDb.key }}
+
+        # OCR
+        - name: OCR_PROVIDER
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OCR_PROVIDER
+        - name: OCR_MAX_PAGES
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rfpb-platform.fullname" . }}-config
+              key: OCR_MAX_PAGES
+
+        {{- if .Values.extraction.probes.readiness.enabled }}
+        readinessProbe:
+          httpGet:
+            path: {{ .Values.extraction.probes.readiness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.extraction.probes.readiness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.extraction.probes.readiness.periodSeconds }}
+          timeoutSeconds: {{ .Values.extraction.probes.readiness.timeoutSeconds }}
+          failureThreshold: {{ .Values.extraction.probes.readiness.failureThreshold }}
+        {{- end }}
+        {{- if .Values.extraction.probes.liveness.enabled }}
+        livenessProbe:
+          httpGet:
+            path: {{ .Values.extraction.probes.liveness.path }}
+            port: http
+          initialDelaySeconds: {{ .Values.extraction.probes.liveness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.extraction.probes.liveness.periodSeconds }}
+          timeoutSeconds: {{ .Values.extraction.probes.liveness.timeoutSeconds }}
+          failureThreshold: {{ .Values.extraction.probes.liveness.failureThreshold }}
+        {{- end }}
+
+        resources:
+          {{- toYaml .Values.extraction.resources | nindent 10 }}
+
+        {{- if .Values.volumes.data.enabled }}
+        volumeMounts:
+        - name: data
+          mountPath: /srv/data
+        {{- end }}
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 1000
+
+      {{- if .Values.volumes.data.enabled }}
+      volumes:
+      - name: data
+        {{- if eq .Values.volumes.data.type "emptyDir" }}
+        emptyDir: {}
+        {{- else if eq .Values.volumes.data.type "configMap" }}
+        configMap:
+          name: {{ include "rfpb-platform.fullname" . }}-data
+        {{- end }}
+      {{- end }}
+
+{{- end }}

@@ -1,0 +1,19 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,100..900;1,100..900&display=swap");
+
+html,
+body,
+#root {
+  font-family: "Noto Sans", sans-serif;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: "Noto Sans", sans-serif;
+}
+
+body{
+  background-color: var(--ux4g-bg-neutral-soft);
+}

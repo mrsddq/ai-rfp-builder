@@ -1,0 +1,22 @@
+apiVersion: v2
+name: vllm
+description: vLLM inference engine for serving large language models on GPU infrastructure
+type: application
+version: 1.0.0
+appVersion: "0.6.6"
+home: https://docs.vllm.ai
+icon: https://raw.githubusercontent.com/vllm-project/vllm/main/docs/source/assets/logos/vllm-logo-text-light.png
+keywords:
+  - vllm
+  - inference
+  - llm
+  - gpu
+  - model-serving
+  - ai
+maintainers:
+  - name: MLOps Team
+    email: owner@example.com
+annotations:
+  category: AI/ML Inference
+  platform: eks
+  gpu-required: "true"

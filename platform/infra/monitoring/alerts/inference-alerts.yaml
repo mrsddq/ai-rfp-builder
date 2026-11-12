@@ -1,0 +1,164 @@
+# inference-alerts.yaml - PrometheusRule for inference service alerts
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: inference-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: inference-alerts
+    app.kubernetes.io/component: alerting
+    app.kubernetes.io/part-of: mlops-platform
+    prometheus: kube-prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: inference.latency
+      rules:
+        - alert: InferenceHighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum(rate(inference_request_duration_seconds_bucket{job="inference-server"}[5m])) by (le, model_name)
+            ) > 2.0
+          for: 5m
+          labels:
+            severity: warning
+            team: mlops
+            service: inference
+          annotations:
+            summary: "High inference latency P95 for model {{ $labels.model_name }}"
+            description: "P95 latency is {{ $value | humanizeDuration }} (threshold: 2s) for model {{ $labels.model_name }}."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/inference-high-latency"
+            dashboard_url: "https://grafana.mlops.meity.gov.in/d/inference-latency"
+
+        - alert: InferenceCriticalLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum(rate(inference_request_duration_seconds_bucket{job="inference-server"}[5m])) by (le, model_name)
+            ) > 5.0
+          for: 2m
+          labels:
+            severity: critical
+            team: mlops
+            service: inference
+          annotations:
+            summary: "Critical inference latency for model {{ $labels.model_name }}"
+            description: "P95 latency is {{ $value | humanizeDuration }} (threshold: 5s). Immediate attention required."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/inference-critical-latency"
+
+    - name: inference.errors
+      rules:
+        - alert: InferenceHighErrorRate
+          expr: |
+            (
+              sum(rate(inference_requests_total{status=~"5.."}[5m])) by (model_name)
+              /
+              sum(rate(inference_requests_total[5m])) by (model_name)
+            ) > 0.01
+          for: 5m
+          labels:
+            severity: warning
+            team: mlops
+            service: inference
+          annotations:
+            summary: "High error rate for model {{ $labels.model_name }}"
+            description: "Error rate is {{ $value | humanizePercentage }} (threshold: 1%) for model {{ $labels.model_name }}."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/inference-error-rate"
+
+        - alert: InferenceCriticalErrorRate
+          expr: |
+            (
+              sum(rate(inference_requests_total{status=~"5.."}[5m])) by (model_name)
+              /
+              sum(rate(inference_requests_total[5m])) by (model_name)
+            ) > 0.05
+          for: 2m
+          labels:
+            severity: critical
+            team: mlops
+            service: inference
+          annotations:
+            summary: "Critical error rate for model {{ $labels.model_name }}"
+            description: "Error rate is {{ $value | humanizePercentage }} (threshold: 5%). Service degraded."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/inference-critical-errors"
+
+    - name: inference.gpu
+      rules:
+        - alert: GPUOutOfMemory
+          expr: |
+            nvidia_gpu_memory_used_bytes / nvidia_gpu_memory_total_bytes > 0.95
+          for: 2m
+          labels:
+            severity: critical
+            team: mlops
+            service: inference
+          annotations:
+            summary: "GPU OOM imminent on {{ $labels.node }} GPU {{ $labels.gpu }}"
+            description: "GPU memory usage is {{ $value | humanizePercentage }}. OOM kill likely."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/gpu-oom"
+
+        - alert: GPUHighUtilization
+          expr: |
+            nvidia_gpu_utilization > 95
+          for: 15m
+          labels:
+            severity: warning
+            team: mlops
+            service: inference
+          annotations:
+            summary: "Sustained high GPU utilization on {{ $labels.node }}"
+            description: "GPU utilization at {{ $value }}% for 15+ minutes. Consider scaling."
+
+    - name: inference.drift
+      rules:
+        - alert: ModelDriftDetected
+          expr: |
+            model_prediction_drift_score{job="inference-server"} > 0.15
+          for: 10m
+          labels:
+            severity: warning
+            team: data-science
+            service: inference
+          annotations:
+            summary: "Model drift detected for {{ $labels.model_name }}"
+            description: "Drift score is {{ $value }} (threshold: 0.15). Model may need retraining."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/model-drift"
+
+        - alert: ModelDriftCritical
+          expr: |
+            model_prediction_drift_score{job="inference-server"} > 0.30
+          for: 5m
+          labels:
+            severity: critical
+            team: data-science
+            service: inference
+          annotations:
+            summary: "Critical model drift for {{ $labels.model_name }}"
+            description: "Drift score is {{ $value }} (threshold: 0.30). Immediate retraining required."
+
+    - name: inference.queue
+      rules:
+        - alert: InferenceQueueDepthHigh
+          expr: |
+            inference_queue_depth{job="inference-server"} > 100
+          for: 5m
+          labels:
+            severity: warning
+            team: mlops
+            service: inference
+          annotations:
+            summary: "High queue depth for {{ $labels.model_name }}"
+            description: "Queue depth is {{ $value }} requests (threshold: 100). Requests may time out."
+            runbook_url: "https://runbooks.mlops.meity.gov.in/inference-queue"
+
+        - alert: InferenceQueueDepthCritical
+          expr: |
+            inference_queue_depth{job="inference-server"} > 500
+          for: 2m
+          labels:
+            severity: critical
+            team: mlops
+            service: inference
+          annotations:
+            summary: "Critical queue depth for {{ $labels.model_name }}"
+            description: "Queue depth is {{ $value }}. Service is severely backlogged. Scale immediately."

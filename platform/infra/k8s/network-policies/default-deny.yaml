@@ -1,0 +1,172 @@
+---
+# Default deny all ingress and egress traffic across all namespaces
+# Each namespace must explicitly define allowed communication paths
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: inference
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in inference namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: mlops
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in mlops namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: auth
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in auth namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: workflow
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in workflow namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in monitoring namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: gateway
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in gateway namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: vector-db
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in vector-db namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: cache
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in cache namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: cicd
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in cicd namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: security
+  labels:
+    app.kubernetes.io/part-of: meity-mlops
+    app.kubernetes.io/managed-by: kubectl
+    platform.meity.gov.in/policy-type: baseline
+  annotations:
+    platform.meity.gov.in/description: "Default deny all ingress and egress traffic in security namespace"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress

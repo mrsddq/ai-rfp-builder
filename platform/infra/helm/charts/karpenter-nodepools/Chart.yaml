@@ -1,0 +1,17 @@
+apiVersion: v2
+name: karpenter-nodepools
+description: Karpenter NodePool and EC2NodeClass custom resources for the RFP Builder EKS clusters
+type: application
+version: 0.1.0
+appVersion: "1.14.1"
+keywords:
+  - karpenter
+  - autoscaling
+  - nodepool
+  - eks
+maintainers:
+  - name: MLOps Team
+    email: owner@example.com
+annotations:
+  category: Cluster Autoscaling
+  platform: eks

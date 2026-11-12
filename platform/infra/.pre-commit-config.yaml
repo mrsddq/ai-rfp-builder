@@ -1,0 +1,30 @@
+# Pre-commit hooks — secret & credential guard for negd-rfpb-mlops-infra
+# Setup (once per clone):
+#   pip install pre-commit   # or: brew install pre-commit
+#   pre-commit install
+# Run manually on the whole repo:
+#   pre-commit run --all-files
+#
+# Aligned with CI/CD Gitleaks stage — catches secrets BEFORE they leave the laptop.
+
+repos:
+  # Secret scanning — same engine as the Jenkins security-scan pipeline
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.4
+    hooks:
+      - id: gitleaks
+        name: gitleaks (block committed secrets)
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: detect-private-key
+        name: block private keys (*.pem / BEGIN ... PRIVATE KEY)
+      - id: detect-aws-credentials
+        name: block AWS access keys
+        args: ["--allow-missing-credentials"]
+      - id: check-added-large-files
+        name: block large files (>2MB, likely a blob/secret dump)
+        args: ["--maxkb=2048"]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace

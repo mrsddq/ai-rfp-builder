@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "rfpb-platform.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rfpb-platform.labels" . | nindent 4 }}
+data:
+  # General
+  ENV: {{ .Values.config.env | quote }}
+  DEBUG: {{ .Values.config.debug | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+
+  # Database
+  DB_POOL_SIZE: {{ .Values.config.dbPoolSize | quote }}
+  DB_MAX_OVERFLOW: {{ .Values.config.dbMaxOverflow | quote }}
+  DB_ECHO: {{ .Values.config.dbEcho | quote }}
+  AUDIT_STORE: {{ .Values.config.auditStore | quote }}
+
+  # Stores (use cluster DNS)
+  QDRANT_URL: {{ .Values.config.qdrantUrl | quote }}
+  OPENSEARCH_URL: {{ .Values.config.opensearchUrl | quote }}
+  REDIS_URL: {{ .Values.config.redisUrl | quote }}
+
+  # Models
+  LLM_BASE_URL: {{ .Values.config.llmBaseUrl | quote }}
+  LLM_MODEL: {{ .Values.config.llmModel | quote }}
+  LLM_API_KEY: {{ .Values.config.llmApiKey | quote }}
+  OLLAMA_BASE_URL: {{ .Values.config.ollamaBaseUrl | quote }}
+  OLLAMA_EMBEDDING_URL: {{ .Values.config.ollamaEmbeddingUrl | quote }}
+  OLLAMA_MODEL: {{ .Values.config.ollamaModel | quote }}
+  OLLAMA_TIMEOUT: {{ .Values.config.ollamaTimeout | quote }}
+  EMBEDDING_MODEL: {{ .Values.config.embeddingModel | quote }}
+  RERANKER_MODEL: {{ .Values.config.rerankerModel | quote }}
+
+  # Retrieval
+  RETRIEVAL_DENSE_TOP_K: {{ .Values.config.retrievalDenseTopK | quote }}
+  RETRIEVAL_SPARSE_TOP_K: {{ .Values.config.retrievalSparseTopK | quote }}
+  RETRIEVAL_FUSE_TO: {{ .Values.config.retrievalFuseTo | quote }}
+  RETRIEVAL_RERANK_TO: {{ .Values.config.retrievalRerankTo | quote }}
+  RETRIEVAL_MIN_SCORE: {{ .Values.config.retrievalMinScore | quote }}
+  RETRIEVAL_MODE: {{ .Values.config.retrievalMode | quote }}
+
+  # Temperature
+  TEMPERATURE_DRAFTING: {{ .Values.config.temperatureDrafting | quote }}
+  TEMPERATURE_EXTRACTION: {{ .Values.config.temperatureExtraction | quote }}
+
+  # Auth
+  JWT_ALGORITHM: {{ .Values.config.jwtAlgorithm | quote }}
+  ACCESS_TOKEN_MINUTES: {{ .Values.config.accessTokenMinutes | quote }}
+  AUTH_MODE: {{ .Values.config.authMode | quote }}
+  AUTH_ENABLED: {{ .Values.config.authEnabled | quote }}
+  TENANT_ID: {{ .Values.config.tenantId | quote }}
+
+  # OCR
+  OCR_PROVIDER: {{ .Values.config.ocrProvider | quote }}
+  OCR_MAX_PAGES: {{ .Values.config.ocrMaxPages | quote }}
+  OCR_ENABLED: {{ .Values.config.ocrEnabled | quote }}
+
+  # Readiness
+  READINESS_TIMEOUT_SECONDS: {{ .Values.config.readinessTimeoutSeconds | quote }}
+
+  # Paths
+  TEMPLATE_CONFIG_PATH: {{ .Values.config.templateConfigPath | quote }}
+  CORPUS_INDEX_PATH: {{ .Values.config.corpusIndexPath | quote }}
+
+  # KB bundle config
+  KB_BUNDLE_BUCKET: {{ .Values.kbBundle.bucket | quote }}
+  KB_BUNDLE_ENV: {{ .Values.kbBundle.env | quote }}
+  KB_BUNDLE_PATH: {{ .Values.kbBundle.path | quote }}
+  KB_BUNDLE_ZIP_FILE: {{ .Values.kbBundle.zipFile | quote }}
+
+  # Database connection parameters (separate from DATABASE_URL for flexibility)
+  DB_HOST: {{ .Values.externals.postgres.host | quote }}
+  DB_PORT: {{ .Values.externals.postgres.port | quote }}
+  DB_NAME: {{ .Values.externals.postgres.database | quote }}
