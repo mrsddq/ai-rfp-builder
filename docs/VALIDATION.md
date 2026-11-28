@@ -1,5 +1,13 @@
 # Validation record
 
+## Public release checks
+
+Run `python -m evals.draft_gate` to replay the six synthetic English and Hindi cases against a temporary database. The JSON report identifies the failing case and returns a nonzero exit status on a regression. GitHub Actions includes the per-case results in the workflow summary.
+
+The root workflow tests also exercise two overlapping requests through independent HTTP test clients. A delayed model response must yield HTTP 409 after a newer save or approval. If an edit arrives during approval, the edited record must survive and its export must remain blocked until the buyer reviews it again. These checks exercise persisted revisions. Model response quality and multi-user editing require separate evaluation.
+
+## Source import checks
+
 Prepared 13 November 2026 for the recovered source import. This records specific checks, not production readiness.
 
 | Check | Evidence and boundary |

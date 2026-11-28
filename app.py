@@ -511,11 +511,16 @@ def generate(project_id: str) -> Response:
         fail("Reviewed text is too long for a draft; shorten it before generating")
     mode = "ai" if provider else "template"
     with db():
-        db().execute(
+        # Approval changes status without incrementing the content version.
+        saved = db().execute(
             """UPDATE projects SET data=?,status='draft',version=version+1,
-               updated_at=?,generation_mode=?,generation_provider=?,generation_warning=? WHERE id=?""",
-            (json.dumps(data, ensure_ascii=False), utc_now(), mode, provider, warning, project_id),
+               updated_at=?,generation_mode=?,generation_provider=?,generation_warning=?
+               WHERE id=? AND version=? AND status=?""",
+            (json.dumps(data, ensure_ascii=False), utc_now(), mode, provider, warning,
+             project_id, row["version"], row["status"]),
         )
+        if saved.rowcount == 0:
+            fail("This project changed during generation. Reload to review the latest revision.", 409)
     return jsonify(project_json(project_row(project_id)))
 
 
@@ -550,10 +555,12 @@ def approve(project_id: str) -> Response:
         return jsonify(error="Complete required fields before approval", details=errors), 400
     snapshot = json.dumps({"data": data, "approved_at": utc_now(), "version": row["version"]}, ensure_ascii=False)
     with db():
-        db().execute(
-            "UPDATE projects SET status='approved',approved_snapshot=?,updated_at=? WHERE id=?",
-            (snapshot, utc_now(), project_id),
+        saved = db().execute(
+            "UPDATE projects SET status='approved',approved_snapshot=?,updated_at=? WHERE id=? AND version=?",
+            (snapshot, utc_now(), project_id, row["version"]),
         )
+        if saved.rowcount == 0:
+            fail("This project changed during approval. Reload and review the latest revision.", 409)
     return jsonify(project_json(project_row(project_id)))
 
 

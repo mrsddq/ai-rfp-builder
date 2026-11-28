@@ -1,11 +1,14 @@
 """One local buyer workflow, from source document to approved RFP."""
 
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import importlib.util
 import os
 from pathlib import Path
 import tempfile
+from threading import Event
 import unittest
+from unittest.mock import patch
 
 from docx import Document
 
@@ -13,27 +16,14 @@ from docx import Document
 class RfpWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.storage = tempfile.TemporaryDirectory()
-        previous = {key: os.environ.get(key) for key in ("RFP_DATA_DIR", "RFP_AI_PROVIDER")}
-        os.environ["RFP_DATA_DIR"] = cls.storage.name
-        os.environ["RFP_AI_PROVIDER"] = ""
-        try:
-            spec = importlib.util.spec_from_file_location(
-                "rfp_app_under_test", Path(__file__).resolve().parents[1] / "app.py"
-            )
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            cls.client = module.app.test_client()
-        finally:
-            for key, value in previous.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.storage.cleanup()
+        storage = cls.enterClassContext(tempfile.TemporaryDirectory())
+        cls.enterClassContext(patch.dict(os.environ, {"RFP_DATA_DIR": storage, "RFP_AI_PROVIDER": ""}))
+        spec = importlib.util.spec_from_file_location(
+            "rfp_app_under_test", Path(__file__).resolve().parents[1] / "app.py"
+        )
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+        cls.client = cls.module.app.test_client()
 
     def test_bilingual_document_review_approval_and_export(self):
         item_name = "Classroom tables / कक्षा की मेज़"
@@ -153,6 +143,70 @@ class RfpWorkflowTest(unittest.TestCase):
         self.assertEqual(saved.json["data"]["draft"], "")
         self.assertEqual(self.client.post(f"/api/projects/{project_id}/approve").status_code, 400)
         self.assertEqual(self.client.get(f"/api/projects/{project_id}/export.docx").status_code, 409)
+
+    def test_late_model_response_preserves_a_newer_edit_or_approval(self):
+        data = {"organization": "Library", "title": "Shelving", "contact": "Buyer",
+                "location": "Delhi", "deadline": "2027-01-31", "items": [
+                    {"name": "Shelf", "quantity": 4, "unit": "each", "specification": "Steel"}]}
+        for action in ("edit", "approve"):
+            with self.subTest(action=action):
+                project = self.client.post("/api/projects", json={"data": data}).get_json()
+                path = f"/api/projects/{project['id']}"
+                ready = self.client.post(path + "/generate").get_json()
+                started, resume = Event(), Event()
+
+                def paused_model(_data):
+                    started.set()
+                    if not resume.wait(timeout=10):
+                        raise TimeoutError("Reviewer never released model stub")
+                    return "Late completion.", "stub", ""
+
+                with patch.object(self.module, "ai_narrative", paused_model), ThreadPoolExecutor(1) as worker:
+                    pending = worker.submit(self.module.app.test_client().post, path + "/generate")
+                    try:
+                        self.assertTrue(started.wait(timeout=10))
+                        if action == "edit":
+                            ready["data"]["items"][0]["quantity"] = 7
+                            result = self.client.put(path, json={"data": ready["data"]})
+                        else:
+                            result = self.client.post(path + "/approve")
+                        self.assertEqual(result.status_code, 200)
+                    finally:
+                        resume.set()
+                    self.assertEqual(pending.result(timeout=10).status_code, 409)
+                self.assertEqual(self.client.get(path).get_json(), result.get_json())
+                if action == "approve":
+                    self.assertEqual(self.client.get(path + "/export.docx").status_code, 200)
+
+    def test_change_during_approval_keeps_new_revision_unapproved(self):
+        data = {"organization": "Library", "title": "Shelving", "contact": "Buyer",
+                "location": "Delhi", "deadline": "2027-01-31", "items": [
+                    {"name": "Shelf", "quantity": 4, "unit": "each", "specification": "Steel"}]}
+        project = self.client.post("/api/projects", json={"data": data}).get_json()
+        path = f"/api/projects/{project['id']}"
+        draft = self.client.post(path + "/generate").get_json()["data"]
+        checked, resume = Event(), Event()
+        validate = self.module.approval_errors
+
+        def paused_validation(data):
+            errors = validate(data)
+            checked.set()
+            if not resume.wait(timeout=10):
+                raise TimeoutError("Reviewer never released approval validation")
+            return errors
+
+        with patch.object(self.module, "approval_errors", paused_validation), ThreadPoolExecutor(1) as worker:
+            pending = worker.submit(self.module.app.test_client().post, path + "/approve")
+            try:
+                self.assertTrue(checked.wait(timeout=10))
+                draft["items"][0]["quantity"] = 8
+                edit = self.client.put(path, json={"data": draft})
+                self.assertEqual(edit.status_code, 200)
+            finally:
+                resume.set()
+            self.assertEqual(pending.result(timeout=10).status_code, 409)
+        self.assertEqual(self.client.get(path).get_json(), edit.get_json())
+        self.assertEqual(self.client.get(path + "/export.docx").status_code, 409)
 
 
 if __name__ == "__main__":
