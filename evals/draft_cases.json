@@ -1,0 +1,48 @@
+[
+  {
+    "id": "english-two-line-order",
+    "language": "en",
+    "provider": "disabled",
+    "expected_mode": "template",
+    "rows": [["Tables", "1000", "pieces", "Oak surface"], ["Chairs", "200", "pieces", "Steel frame"]]
+  },
+  {
+    "id": "hindi-reviewed-purpose",
+    "language": "hi",
+    "provider": "stub",
+    "reply": "इस खरीद का उद्देश्य विद्यालय में पढ़ने की सुविधा बढ़ाना है।",
+    "expected_mode": "ai",
+    "rows": [["मेज़", "12", "नग", "लकड़ी का पटल"], ["कुर्सी", "30", "नग", "धातु का ढाँचा"]]
+  },
+  {
+    "id": "english-provider-quantity-conflict",
+    "language": "en",
+    "provider": "stub",
+    "reply": "Order 80 additional monitors.",
+    "expected_mode": "template",
+    "rows": [["Monitor", "8", "each", "Adjustable stand"]]
+  },
+  {
+    "id": "hindi-provider-quantity-conflict",
+    "language": "hi",
+    "provider": "stub",
+    "reply": "४० अतिरिक्त कुर्सियाँ खरीदें।",
+    "expected_mode": "template",
+    "rows": [["कुर्सी", "4", "नग", "स्टील फ्रेम"]]
+  },
+  {
+    "id": "english-provider-timeout",
+    "language": "en",
+    "provider": "timeout",
+    "expected_mode": "template",
+    "rows": [["Cable", "12.5", "metres", "Shielded"]]
+  },
+  {
+    "id": "hindi-specification-missing",
+    "language": "hi",
+    "provider": "disabled",
+    "expected_mode": "template",
+    "rows": [["मेज़", "10", "नग", ""]],
+    "approval_error": "Item 1: specification is required"
+  }
+]

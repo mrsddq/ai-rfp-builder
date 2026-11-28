@@ -19,6 +19,17 @@ jobs:
           python -m unittest discover -s tests -v
       - name: Build Docker image
         run: docker build -t ai-rfp-builder:ci .
+      - name: Evaluate bilingual drafts and exports
+        run: |
+          set -o pipefail
+          python -m evals.draft_gate | tee "$RUNNER_TEMP/draft-eval.json"
+      - name: Record evaluation results
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/draft-eval.json"
+          if [ -s "$report" ]; then
+            jq -r '"### Draft integrity evaluation", "", "\(.passed)/\(.total) cases passed.", "", "| Case | Language | Result |", "| --- | --- | --- |", (.cases[] | "| \(.id) | \(.language) | \(if .passed then "pass" else "fail" end) |")' "$report" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Verify OCR executable and language data
         run: |
           docker run --rm --entrypoint tesseract ai-rfp-builder:ci --list-langs > /tmp/ocr-languages.txt

@@ -1,81 +1,70 @@
 # AI RFP Builder
 
-A local-first, English/Hindi buyer-side RFP drafting app. It turns item requirements and reviewed source documents into an editable procurement draft, then exports the approved version as DOCX or a browser-printable PDF.
+[![CI](https://github.com/mrsddq/ai-rfp-builder/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mrsddq/ai-rfp-builder/actions/workflows/ci.yml)
 
-## Repository map
+Create an English or Hindi request for proposal from a buyer's item list and reviewed reference documents. The local app keeps the bill of quantities in structured fields, lets a model draft the purpose paragraph, and exports a Word document after the buyer approves a revision. The complete workflow also runs offline with a template.
 
-| Path | Purpose and status |
-| --- | --- |
-| Root Flask app | Runnable local prototype with reviewed requirements, approval checks, and export. |
-| [platform/apps/web](platform/apps/web) | Recovered React eight-stage UI; contains demonstration content. |
-| [platform/services/api](platform/services/api) | Recovered FastAPI/PostgreSQL service; AI suggestions are mocked. |
-| [platform/infra](platform/infra) | Partial Terraform, Kubernetes, Helm, Jenkins and operations source; reference only. |
-| [Platform source and gaps](platform/README.md) | Recovery provenance, component maturity, and validation boundaries. |
-| [Senior engineering guide](docs/interview/DevOps_MLOps_End_to_End_Interview_Guide.md) | 36 conceptual answers, 12 STAR scenarios, four senior design answers, SWOT, SMART, and labs. |
-| [Architecture and decisions](docs/ARCHITECTURE.md) | Intended data flow, release contract, tradeoffs, and environment ownership. |
-| [Operations and recovery](docs/OPERATIONS.md) | Promotion gates, observability, incident diagnosis, and restore acceptance. |
+**उदाहरण** — 1,000 मेज़ और 200 कुर्सियों की ज़रूरत दर्ज करें, पुराने दस्तावेज़ से निकली शर्तें जाँचें और मसौदा संपादित करें। अनुमोदन के बाद उसी संस्करण की Word फ़ाइल डाउनलोड करें।
 
-The root prototype and recovered platform snapshot are separate implementations. The supplied archive is truncated; this repository does not contain the complete consolidated platform or demonstrate a production deployment. Start with the root app for a working local workflow.
+## Run the application
 
-## Workflow
-
-For the proposed eight-stage AI product architecture, recalled tool roles, and Local → Dev1 → Dev → UAT → Production handoff, see [Product workflow / उत्पाद कार्यप्रवाह](docs/WORKFLOW.md). That document separates the intended system from what this local MVP implements.
-
-1. Enter organization and tender details.
-2. Add items, quantities, units, and specifications (BOQ).
-3. Upload DOCX, PDF, PNG, or JPEG reference files.
-4. Check and edit extracted text before using it.
-5. Generate a draft. A deterministic template works without an AI service.
-6. Edit the draft and resolve missing-field warnings.
-7. Approve and export the reviewed version.
-
-Original uploads stay local. The app does not publish a tender or submit a bid. A human reviewer remains responsible for specifications, procurement rules, and final approval.
-
-## Run locally
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py
-```
-
-Open <http://127.0.0.1:5000>. Project data is stored in `data/`, which Git ignores. Keep this local server on a trusted machine; it has no user login yet.
-
-### Scanned files and Hindi OCR
-
-The Python install can parse digital DOCX and text PDFs directly. Scanned PDFs and images need the Tesseract executable on `PATH`, with `eng` and `hin` language data. The Docker image includes both:
-
-```powershell
+```sh
+git clone https://github.com/mrsddq/ai-rfp-builder.git
+cd ai-rfp-builder
 docker build -t ai-rfp-builder .
-docker volume create ai-rfp-data
 docker run --rm -p 127.0.0.1:5000:5000 -v ai-rfp-data:/app/data ai-rfp-builder
 ```
 
-OCR results must be reviewed before they influence a draft, especially quantities and Hindi tables.
+Open <http://127.0.0.1:5000>. The volume holds the SQLite database and original uploads across restarts. The app serves one trusted local workspace. Everyone with access to its HTTP endpoint can read or edit projects. Keep the loopback binding when running it on a shared network.
 
-## Optional AI drafting
+For development with Python 3.13, create a virtual environment, install `requirements.txt`, and run `python app.py`. Digital PDFs and DOCX files work with the Python dependencies. For scanned PDFs or images, install the Tesseract executable and its `eng` and `hin` language data, or use the Docker image above.
 
-The core RFP and BOQ work without an AI connection. Set a supported provider and its exact model ID to add AI-written narrative; the item quantities and specifications remain controlled by the saved project data. API keys belong in environment variables, never in uploaded documents or Git.
+## Follow one request
 
-Choose one provider with `RFP_AI_PROVIDER`:
+A buyer requests 1,000 tables. A scanned reference mentions both tables and chairs. The buyer reviews the extracted passage and records the actual line items, units and specifications. Generation takes the quantities from those fields. The reviewer can then edit the draft, approve it and download the approved snapshot as DOCX or use the browser print view to save a PDF.
 
-| Provider | Environment variables |
-| --- | --- |
-| Ollama | `RFP_AI_PROVIDER=ollama`, `OLLAMA_MODEL=<installed model>`; optionally `OLLAMA_URL` (full `/api/generate` endpoint) |
-| Gemini | `RFP_AI_PROVIDER=gemini`, `GEMINI_MODEL=<available model ID>`, `GEMINI_API_KEY=<key>` |
-| Bedrock | `RFP_AI_PROVIDER=bedrock`, `BEDROCK_MODEL_ID=<in-region model ID>`, normal AWS credentials and region configuration |
-
-If a provider is unavailable, the app labels its output as a template draft. Only a short narrative section uses the model; BOQ quantities and specifications come from reviewed project fields.
-
-## Check
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```mermaid
+flowchart LR
+    Items[Buyer and line items] --> Draft[Compose draft]
+    Upload[PDF, DOCX or scan] --> Extract[Extract text or run OCR]
+    Extract --> Review[Buyer verifies excerpts]
+    Review --> Draft
+    Purpose[Optional AI purpose paragraph] --> Draft
+    Draft --> Edit[Human edit]
+    Edit --> Approve[Approve revision]
+    Approve --> Export[Export snapshot]
 ```
 
-The tests cover bilingual requirements, missing specifications, stale-draft approval, and the reviewed DOCX export.
-GitHub Actions runs the tests and builds the Docker image on pushes and pull requests.
+**Draft integrity.** A change to an item or reviewed source clears the old draft. Missing specifications block approval. A generation call that finishes after a saved edit or an intervening approval returns HTTP 409. Approval also checks that the content version still matches the one it validated. Reload the project after a conflict and review the saved version.
 
-## Scope
+**Model input.** With a provider enabled, the app sends the title, organization, item names and up to 1,200 characters of reviewed source text to the configured endpoint. Original file bytes stay in local storage. Provider failures, empty or overlong responses, and responses containing digits trigger a labelled template fallback. These checks catch some invalid output. A reviewer still needs to assess factual support in fluent text.
 
-This first release supports buyer-side RFP drafts and local document storage. Before hosting it for multiple organizations, add authenticated accounts, tenant isolation, organization-specific policy rules, backed-up storage, and a tested India-region deployment. Qdrant, OpenSearch, supplier bid responses, and model training are later decisions that should be driven by real retrieval and workflow needs.
+| Drafting mode | Configuration |
+| --- | --- |
+| Offline template | Leave `RFP_AI_PROVIDER` unset. |
+| Ollama | Set `RFP_AI_PROVIDER=ollama` and `OLLAMA_MODEL` to an installed model. `OLLAMA_URL` accepts a full generation endpoint reachable from the app process. |
+| Gemini | Set `RFP_AI_PROVIDER=gemini`, `GEMINI_MODEL` and `GEMINI_API_KEY`. |
+| Amazon Bedrock | Set `RFP_AI_PROVIDER=bedrock`, `BEDROCK_MODEL_ID`, AWS region and runtime credentials. |
+
+## Reproduce the release checks
+
+From the repository root with the Python dependencies installed, run
+
+```sh
+python -m unittest discover -s tests -v
+python -m evals.draft_gate
+```
+
+The evaluation produces JSON and exits with a failure if any case fails. Its six synthetic briefs cover English and Hindi, multi-line orders, conflicting model quantities, an inference timeout and a missing specification. The checks compare draft and exported DOCX rows against the fixture and verify when export must be blocked. Simulated provider replies make failures reproducible without credentials. Live model factuality, OCR accuracy and GPU performance require separate measurements. [Evaluation cases](evals/draft_cases.json) · [CI results](https://github.com/mrsddq/ai-rfp-builder/actions/workflows/ci.yml)
+
+## Explore the engineering work
+
+| Component | What you can verify |
+| --- | --- |
+| [Local backend](app.py) and [workflow tests](tests/test_app.py) | Source review, generation, revision consistency, approval and document export. |
+| [React frontend](platform/apps/web) | An eight-stage procurement UI with an independent build and navigation tests. Some screens use demo data. |
+| [FastAPI service](platform/services/api) | API routes, data models, migrations and storage integrations. Its AI suggestion client returns a fixture. CI checks Python syntax. |
+| [Infrastructure](platform/infra) | Recovered Terraform, Helm, Kubernetes and Jenkins configuration. Several service implementations and provisioning roots are missing. |
+| [Architecture](docs/ARCHITECTURE.md) and [operations](docs/OPERATIONS.md) | The intended platform design, release criteria, observability and recovery decisions. |
+
+The root Flask app is the runnable implementation. The React, FastAPI and infrastructure directories belong to an earlier multi-service platform. Their provenance, status and missing components are recorded in the [source inventory](platform/README.md). The repository also includes the [bilingual workflow](docs/WORKFLOW.md), [validation record](docs/VALIDATION.md) and [DevOps/MLOps interview guide](docs/interview/DevOps_MLOps_End_to_End_Interview_Guide.md).
